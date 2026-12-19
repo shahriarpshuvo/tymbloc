@@ -73,12 +73,12 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
 
 @Test func oneDayChangeCanBecomeEveryDay() {
     var plan = Plan()
-    plan.update(on: day, "deep-1") { $0.tasks = ["Landing page"] }
+    plan.update(on: day, "deep-1") { $0.detail = "Landing page" }
     plan.setEnd(on: day, "deep-1", to: 945)
     #expect(plan.isChanged(on: day, "deep-1"))
-    #expect(plan.slot(on: day.adding(1), "deep-1")?.block.tasks == ["Marketing and outreach"])
+    #expect(plan.slot(on: day.adding(1), "deep-1")?.block.detail == "")
     plan.useEveryDay(from: day, "deep-1", today: day)
-    #expect(plan.slot(on: day.adding(1), "deep-1")?.block.tasks == ["Landing page"])
+    #expect(plan.slot(on: day.adding(1), "deep-1")?.block.detail == "Landing page")
     #expect(plan.slot(on: day.adding(1), "asr")?.start == 945)
     #expect(!plan.isChanged(on: day, "deep-1"))
     #expect(plan.days.isEmpty)
@@ -87,11 +87,11 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
 @Test func everyDayChangeReachesCustomisedDaysAndKeepsTheirOtherEdits() {
     var plan = Plan()
     let later = day.adding(3)
-    plan.update(on: later, "deep-5") { $0.tasks = ["Ship billing"] }
+    plan.update(on: later, "deep-5") { $0.detail = "Ship billing" }
     plan.update(on: day, "asr") { $0.title = "Asr prayer" }
     plan.useEveryDay(from: day, "asr", today: day)
     #expect(plan.slot(on: later, "asr")?.block.title == "Asr prayer")
-    #expect(plan.slot(on: later, "deep-5")?.block.tasks == ["Ship billing"])
+    #expect(plan.slot(on: later, "deep-5")?.block.detail == "Ship billing")
 }
 
 @Test func splitAndDelete() {
@@ -146,8 +146,8 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
 
 @Test func wording() {
     let plan = Plan()
-    let deep = plan.slot(on: day, "deep-1")!.block, fajr = plan.routine[0]
-    #expect(Wording.speech(deep, minutes: 5) == "In 5 minutes, Start Deep Work 1. Marketing and outreach.")
+    let fajr = plan.routine[0]
+    #expect(plan.speech(plan.slot(on: day, "deep-1")!, minutes: 5) == "In 5 minutes, Start Deep Work 1. Marketing.")
     #expect(Wording.speech(fajr, minutes: 0) == "Starting now. It's time for the Fajr prayer.")
     #expect(Wording.speech(Block(kind: .routine, title: "Gym", start: 0), minutes: 60) == "In 1 hour, It's time for Gym.")
     #expect(Wording.clock(1455) == "12:15 AM")

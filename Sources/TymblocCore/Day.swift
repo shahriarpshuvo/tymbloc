@@ -19,6 +19,14 @@ public struct Day: Hashable, Comparable, Sendable {
         day = parts.day!
     }
 
+    public init?(key: String) {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        let date = DateComponents(calendar: Self.calendar, year: parts[0], month: parts[1], day: parts[2], hour: 12)
+        guard date.isValidDate, let date = date.date else { return nil }
+        self.init(date)
+    }
+
     public var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
 
     public func adding(_ count: Int) -> Day {

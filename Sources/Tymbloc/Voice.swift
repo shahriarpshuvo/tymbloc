@@ -15,6 +15,11 @@ final class Voice {
     ]
     static let sample = "In 5 minutes, it's time for deep work."
 
+    static let breakDone = "Break is over. Ready for the next one?"
+    static func focusDone(_ minutes: Int) -> String {
+        minutes > 0 ? "Focus done. Take a \(minutes) minute break." : "Focus done."
+    }
+
     private(set) var status = Status.ready
     private(set) var isLoadingPreview = false
 
@@ -71,7 +76,8 @@ final class Voice {
         let plan = store.plan
         let texts = [store.today, store.today.adding(1)]
             .flatMap(plan.slots)
-            .flatMap { slot in plan.preferences.alerts.map { Wording.speech(slot.block, minutes: $0) } }
+            .flatMap { slot in plan.preferences.alerts.map { plan.speech(slot, minutes: $0) } }
+            + [Self.breakDone, Self.focusDone(plan.preferences.breakMinutes)]
         let samples = Self.choices.map { clip(Self.sample, voice: $0.id) }
         render((texts.map { clip($0) } + samples).filter { !exists($0) })
     }

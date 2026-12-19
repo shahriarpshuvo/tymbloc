@@ -5,6 +5,8 @@ if CommandLine.arguments.contains("--render-voice") {
     dispatchMain()
 }
 
+if CommandLine.arguments.contains("--mcp") { ToolBridge.run() }
+
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()

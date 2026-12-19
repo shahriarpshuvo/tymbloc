@@ -20,23 +20,12 @@ struct CalendarView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                header
-                SaveWarning().padding(.bottom, 8)
-                if showsWeek { weekHeader }
-                Divider()
-                grid
-            }
-            .frame(minWidth: 480, maxWidth: .infinity)
-            if let slot = store.selectedSlot {
-                Divider()
-                InspectorView(slot: slot)
-                    .id(slot.id)
-                    .frame(width: 300)
-            }
+        VStack(spacing: 0) {
+            header
+            if showsWeek { weekHeader }
+            Divider()
+            grid
         }
-        .background(Color(nsColor: .textBackgroundColor))
     }
 
     private var header: some View {
@@ -89,6 +78,7 @@ struct CalendarView: View {
 
     private func go(_ day: Day) {
         store.selection = nil
+        store.openTask = nil
         store.focus = day
     }
 
@@ -168,6 +158,7 @@ func minute(of date: Date, on day: Day) -> Int {
 
 private struct DayColumn: View {
     @Environment(Store.self) private var store
+    @Environment(Agenda.self) private var agenda
     let day: Day
     let axis: ClosedRange<Int>
     let wide: Bool
@@ -194,6 +185,24 @@ private struct DayColumn: View {
                     .offset(y: y(slot.start) + 1)
             }
             .opacity(off ? 0.4 : 1)
+            ForEach(agenda.events(on: day, from: axis.lowerBound, to: axis.upperBound)) { event in
+                HStack(alignment: .top, spacing: 5) {
+                    RoundedRectangle(cornerRadius: 2).fill(event.color).frame(width: 3)
+                    Text(event.title).font(.caption.weight(.medium)).lineLimit(wide ? 2 : 1)
+                    Spacer(minLength: 0)
+                }
+                .padding(3)
+                .frame(width: wide ? 190 : 62, height: max(18, y(event.end) - y(event.start) - 2), alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(event.color.opacity(0.7)))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 5)
+                .offset(y: y(event.start) + 1)
+                .help("\(event.title), \(Wording.clock(event.start)) to \(Wording.clock(event.end))")
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("Calendar event, \(event.title), \(Wording.clock(event.start)) to \(Wording.clock(event.end))")
+            }
             if day == store.today {
                 Rectangle().fill(Color.nowLine.opacity(0.5))
                     .frame(height: 2)
@@ -218,6 +227,7 @@ private struct BlockView: View {
     @Binding var heldAxis: ClosedRange<Int>?
     @State private var dragStart: CGPoint?
     @State private var origin: Slot?
+    @State private var targeted = false
 
     private var selected: Bool {
         store.selection == Store.Selection(day: slot.day, id: slot.block.id)
@@ -234,7 +244,7 @@ private struct BlockView: View {
             .foregroundStyle(deep ? .white : .primary)
             .background(deep ? Color.deep : Color.calm, in: .rect(cornerRadius: 6))
             .overlay {
-                if selected {
+                if selected || targeted {
                     RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 2)
                     RoundedRectangle(cornerRadius: 4).strokeBorder(.white, lineWidth: 1.5).padding(2)
                 }
@@ -244,6 +254,9 @@ private struct BlockView: View {
             .contentShape(.rect)
             .onTapGesture { store.select(slot) }
             .gesture(drag(.body))
+            .dropDestination(for: String.self) { ids, _ in
+                store.drop(ids, "Plan Task") { $0.place($1, on: slot.day, block: slot.block.id, now: Date()) }
+            } isTargeted: { targeted = $0 }
             .overlay(alignment: .top) { handle(.top) }
             .overlay(alignment: .bottom) { handle(.bottom) }
             .accessibilityElement(children: .ignore)
@@ -256,7 +269,9 @@ private struct BlockView: View {
     @ViewBuilder
     private func content(_ length: Int, _ note: String) -> some View {
         let name = Text(Wording.name(slot.block)).fontWeight(.semibold)
-        let extra = Wording.body(slot.block)
+        let extra = store.plan.summary(slot)
+        let tasks = store.plan.tasks(on: slot.day, block: slot.block.id)
+        let finished = tasks.filter { $0.stage == .done }.count
         if length < 45 {
             HStack(spacing: 8) {
                 name
@@ -273,10 +288,11 @@ private struct BlockView: View {
                 HStack(spacing: 8) {
                     name
                     if wide { Text(Wording.range(slot)).font(.callout.monospacedDigit()).opacity(0.85) }
+                    if !tasks.isEmpty { Text("\(finished)/\(tasks.count)").font(.callout.monospacedDigit()).opacity(0.85) }
                     if !note.isEmpty && (!wide || length < 60) { noteMark }
                 }
                 .lineLimit(1)
-                Text(extra).font(.callout).opacity(0.85).lineLimit(wide || length < 60 ? 1 : 2)
+                if !extra.isEmpty { Text(extra).font(.callout).opacity(0.85).lineLimit(wide || length < 60 ? 1 : 2) }
                 if wide && !note.isEmpty && length >= 60 {
                     Text(note).font(.callout.italic()).opacity(0.85).lineLimit(max(1, (length - 45) / 18))
                 }

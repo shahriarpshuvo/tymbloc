@@ -41,16 +41,17 @@ struct PanelView: View {
                 .tint(Color.deepText)
                 .accessibilityLabel("Time used in this block")
             Text(Wording.range(slot)).font(.callout).foregroundStyle(.secondary)
-            if slot.block.kind == .deepWork, !slot.block.tasks.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(slot.block.tasks.enumerated()), id: \.offset) { Text($0.element) }
-                }
-                .font(.body.weight(.medium))
+            let tasks = store.plan.tasks(on: slot.day, block: slot.block.id)
+            if tasks.isEmpty, let project = store.plan.project(slot.block.project) {
+                Text(project.name).fontWeight(.medium)
             }
             if !slot.block.detail.isEmpty {
                 Text(slot.block.detail).foregroundStyle(.secondary)
             }
+            ForEach(tasks) { TaskRow(task: $0, opens: false) }
+            AddTaskField(slot: slot)
             NoteField(slot: slot, prompt: "Add a note for this block")
+            FocusControls()
         }
     }
 
@@ -94,7 +95,7 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Wording.name(slot.block)).fontWeight(strong ? .semibold : .regular).lineLimit(1)
                     if strong {
-                        Text(Wording.body(slot.block)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        Text(store.plan.summary(slot)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -108,8 +109,9 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Button("Open Calendar") { actions.openCalendar(nil) }
+            Button("Open Tymbloc") { actions.openCalendar(nil) }
             Spacer()
+            StreakBadge()
             let speaks = store.plan.preferences.speaks
             Button {
                 store.change { $0.preferences.speaks.toggle() }

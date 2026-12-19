@@ -7,6 +7,10 @@ import TymblocCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = Store()
     private lazy var voice = Voice(store: store)
+    private lazy var toolbox = Toolbox(store: store)
+    private lazy var assistant = Assistant(store: store, toolbox: toolbox)
+    private var server: ToolServer?
+    private let agenda = Agenda()
     private var announcer: Announcer!
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -44,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover.behavior = .transient
 
         trackStatus()
+        server = ToolServer(folder: store.folder) { [toolbox] in answerMCP($0, toolbox) }
         if store.isFirstLaunch {
             if ProcessInfo.processInfo.environment["TYMBLOC_DATA"] == nil {
                 try? SMAppService.mainApp.register()
@@ -71,7 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func renderStatus() {
         guard let button = statusItem.button else { return }
-        if let slot = store.current {
+        announcer?.watchTimer()
+        if let timer = store.plan.timer {
+            let left = timer.remaining(at: store.now)
+            button.title = " \(timer.isBreak ? "Break" : "Focus") \(Wording.timer(left))"
+            button.image = Self.ring(1 - Double(left) / Double(max(1, timer.length)))
+            button.setAccessibilityLabel("\(timer.title), \(Wording.words(max(1, left / 60))) left")
+        } else if let slot = store.current {
             let left = Wording.minutes(from: store.now, to: slot.endDate)
             let total = max(1, slot.end - slot.start)
             let title = Wording.name(slot.block)
@@ -123,9 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.focus = slot?.day ?? store.today
         if let slot { store.select(slot) }
         if calendarWindow == nil {
-            let window = makeWindow("Tymbloc", CalendarView(), size: NSSize(width: 980, height: 760))
-            window.minSize = NSSize(width: 800, height: 520)
-            window.setFrameAutosaveName("calendar")
+            let window = makeWindow("Tymbloc", MainView(), size: NSSize(width: 1180, height: 780))
+            window.minSize = NSSize(width: 960, height: 600)
+            window.setFrameAutosaveName("main")
             calendarWindow = window
         }
         present(calendarWindow!)
@@ -135,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover.performClose(nil)
         announcer.refreshPermission()
         if settingsWindow == nil {
-            let window = makeWindow("Tymbloc Settings", SettingsView(), size: NSSize(width: 460, height: 540))
+            let window = makeWindow("Tymbloc Settings", SettingsView(), size: NSSize(width: 500, height: 620))
             window.styleMask.remove(.resizable)
             settingsWindow = window
         }
@@ -149,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title = title
         window.isReleasedWhenClosed = false
         window.delegate = self
-        let host = NSHostingView(rootView: view.environment(store).environment(voice).environment(\.actions, actions))
+        let host = NSHostingView(rootView: view.environment(store).environment(voice).environment(assistant).environment(agenda).environment(\.actions, actions))
         host.sizingOptions = []
         window.contentView = host
         window.center()
@@ -203,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
         ]))
         menu.addItem(submenu("Window", [
-            item("Calendar", #selector(openCalendarFromMenu), "0", self),
+            item("Tymbloc", #selector(openCalendarFromMenu), "0", self),
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),
         ]))

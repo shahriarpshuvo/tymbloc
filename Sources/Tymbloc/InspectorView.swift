@@ -5,7 +5,6 @@ struct InspectorView: View {
     @Environment(Store.self) private var store
     @Environment(\.actions) private var actions
     let slot: Slot
-    @State private var tasks = ""
     @State private var confirmsDelete = false
 
     private var block: Block { slot.block }
@@ -22,12 +21,7 @@ struct InspectorView: View {
             HStack {
                 Text(slot.day.short).foregroundStyle(.secondary)
                 Spacer()
-                Button { store.selection = nil } label: {
-                    Image(systemName: "xmark").frame(width: 22, height: 22).contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityLabel("Close")
+                CloseButton { store.selection = nil }
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -39,11 +33,6 @@ struct InspectorView: View {
             }
             Divider()
             footer.padding(16)
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { tasks = block.tasks.joined(separator: "\n") }
-        .onChange(of: block.tasks) { _, new in
-            if clean(tasks) != new { tasks = new.joined(separator: "\n") }
         }
     }
 
@@ -73,15 +62,12 @@ struct InspectorView: View {
             }
             .foregroundStyle(.secondary)
         }
-        if block.kind == .deepWork {
-            field("Tasks", hint: "One per line. Spoken with the reminder.") {
-                area(text: Binding(get: { tasks }, set: { text in
-                    tasks = text
-                    let list = clean(text)
-                    if list != block.tasks {
-                        store.change { $0.update(on: slot.day, block.id) { $0.tasks = list } }
-                    }
-                }), prompt: "What will you work on?", lines: 2...8)
+        ProjectPicker(selection: bind(\.project))
+        field("Tasks") {
+            let tasks = store.plan.tasks(on: slot.day, block: block.id)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(tasks) { TaskRow(task: $0) }
+                AddTaskField(slot: slot)
             }
         }
         field("Note for \(slot.day.short)") {
@@ -93,7 +79,7 @@ struct InspectorView: View {
         field("Reminder says") {
             HStack(alignment: .top, spacing: 6) {
                 area(text: bind(\.message), prompt: "It's time for \(Wording.name(block))", lines: 1...4)
-                Button { actions.preview(Wording.speech(block, minutes: 5)) } label: {
+                Button { actions.preview(store.plan.speech(slot, minutes: 5)) } label: {
                     Image(systemName: "play.fill").frame(width: 22, height: 30)
                 }
                 .buttonStyle(.borderless)
@@ -139,15 +125,10 @@ struct InspectorView: View {
         }
     }
 
-    private func clean(_ text: String) -> [String] {
-        text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    private func field(_ label: String, hint: String? = nil, @ViewBuilder content: () -> some View) -> some View {
+    private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.callout.weight(.semibold))
             content()
-            if let hint { Text(hint).font(.caption).foregroundStyle(.secondary) }
         }
     }
 

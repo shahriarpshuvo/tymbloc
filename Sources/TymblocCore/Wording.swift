@@ -37,16 +37,18 @@ public enum Wording {
         return alert.minutes == 0 ? "\(title) starts now" : "\(title) in \(words(alert.minutes))"
     }
 
-    public static func body(_ block: Block) -> String {
-        let extra = block.kind == .deepWork && !block.tasks.isEmpty ? block.tasks.joined(separator: ", ") : block.detail
-        return extra.isEmpty ? message(block) : extra
+    public static func speech(_ block: Block, minutes: Int, extra: String? = nil) -> String {
+        let opening = minutes == 0 ? "Starting now." : "In \(words(minutes)),"
+        let text = "\(opening) \(message(block))."
+        return extra.map { "\(text) \($0)." } ?? text
     }
 
-    public static func speech(_ block: Block, minutes: Int) -> String {
-        let opening = minutes == 0 ? "Starting now." : "In \(words(minutes)),"
-        let tasks = block.kind == .deepWork ? block.tasks.joined(separator: ", ") : ""
-        let text = "\(opening) \(message(block))."
-        return tasks.isEmpty ? text : "\(text) \(tasks)."
+    public static func timer(_ seconds: Int) -> String {
+        String(format: "%d:%02d", max(0, seconds) / 60, max(0, seconds) % 60)
+    }
+
+    public static func spent(_ seconds: Int) -> String {
+        length(Int((Double(seconds) / 60).rounded()))
     }
 
     public static func name(_ block: Block) -> String {
@@ -54,7 +56,7 @@ public enum Wording {
         return title.isEmpty ? "Untitled block" : title
     }
 
-    static func message(_ block: Block) -> String {
+    public static func message(_ block: Block) -> String {
         let text = block.message.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         return text.isEmpty ? "It's time for \(name(block))" : text
     }

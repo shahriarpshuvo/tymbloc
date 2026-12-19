@@ -11,16 +11,16 @@ public struct Block: Codable, Equatable, Identifiable, Sendable {
     public var start: Int
     public var detail: String
     public var message: String
-    public var tasks: [String]
+    public var project: String?
 
-    public init(id: String = UUID().uuidString, kind: Kind, title: String, start: Int, detail: String = "", message: String = "", tasks: [String] = []) {
+    public init(id: String = UUID().uuidString, kind: Kind, title: String, start: Int, detail: String = "", message: String = "", project: String? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
         self.start = start
         self.detail = detail
         self.message = message
-        self.tasks = tasks
+        self.project = project
     }
 }
 
@@ -36,7 +36,19 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var speaks = true
     public var voice: String?
     public var volume = 1.0
+    public var focusMinutes = 25
+    public var breakMinutes = 5
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        alerts = try box.decodeIfPresent([Int].self, forKey: .alerts) ?? alerts
+        speaks = try box.decodeIfPresent(Bool.self, forKey: .speaks) ?? speaks
+        voice = try box.decodeIfPresent(String.self, forKey: .voice)
+        volume = try box.decodeIfPresent(Double.self, forKey: .volume) ?? volume
+        focusMinutes = try box.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? focusMinutes
+        breakMinutes = try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? breakMinutes
+    }
 }
 
 public struct Slot: Equatable, Identifiable, Sendable {
@@ -62,9 +74,61 @@ public struct Plan: Codable, Equatable, Sendable {
     public var routine: [Block]
     public var days: [String: DayRecord] = [:]
     public var preferences = Preferences()
+    public var projects: [Project]
+    public var tasks: [Todo] = []
+    public var sessions: [Session] = []
+    public var timer: FocusTimer?
+    public var savedAt: Date?
 
-    public init(routine: [Block] = Plan.starterRoutine) {
+    public init(routine: [Block] = Plan.starterRoutine, projects: [Project] = Plan.starterProjects) {
         self.routine = routine
+        self.projects = projects
+    }
+
+    private struct LegacyBlock: Decodable {
+        let id: String
+        let tasks: [String]?
+    }
+
+    private struct LegacyDay: Decodable {
+        let blocks: [LegacyBlock]?
+    }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        routine = try box.decode([Block].self, forKey: .routine)
+        guard !routine.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .routine, in: box, debugDescription: "The routine is empty.")
+        }
+        days = try box.decodeIfPresent([String: DayRecord].self, forKey: .days) ?? [:]
+        preferences = try box.decodeIfPresent(Preferences.self, forKey: .preferences) ?? Preferences()
+        projects = try box.decodeIfPresent([Project].self, forKey: .projects) ?? []
+        tasks = try box.decodeIfPresent([Todo].self, forKey: .tasks) ?? []
+        sessions = try box.decodeIfPresent([Session].self, forKey: .sessions) ?? []
+        timer = try box.decodeIfPresent(FocusTimer.self, forKey: .timer)
+        savedAt = try box.decodeIfPresent(Date.self, forKey: .savedAt)
+
+        let old = try box.decode([LegacyBlock].self, forKey: .routine)
+        for (i, block) in old.enumerated() {
+            guard let names = block.tasks else { continue }
+            if names.count == 1 {
+                routine[i].project = projectID(named: names[0])
+            } else if routine[i].detail.isEmpty {
+                routine[i].detail = names.joined(separator: ", ")
+            }
+        }
+        for (key, record) in try box.decodeIfPresent([String: LegacyDay].self, forKey: .days) ?? [:] {
+            for (i, block) in (record.blocks ?? []).enumerated() {
+                guard let names = block.tasks else { continue }
+                let usual = routine.first { $0.id == block.id }
+                days[key]?.blocks?[i].project = usual?.project
+                if names == old.first(where: { $0.id == block.id })?.tasks {
+                    days[key]?.blocks?[i].detail = usual?.detail ?? ""
+                } else {
+                    tasks += names.map { Todo(title: $0, project: usual?.project, day: key, block: block.id) }
+                }
+            }
+        }
     }
 
     public func blocks(on day: Day) -> [Block] {
