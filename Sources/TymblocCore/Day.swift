@@ -1,0 +1,42 @@
+import Foundation
+
+public struct Day: Hashable, Comparable, Sendable {
+    public let year: Int
+    public let month: Int
+    public let day: Int
+
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        calendar.firstWeekday = Calendar.current.firstWeekday
+        return calendar
+    }
+
+    public init(_ date: Date) {
+        let parts = Self.calendar.dateComponents([.year, .month, .day], from: date)
+        year = parts.year!
+        month = parts.month!
+        day = parts.day!
+    }
+
+    public var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
+
+    public func adding(_ count: Int) -> Day {
+        Day(Self.calendar.date(byAdding: .day, value: count, to: date(minute: 720))!)
+    }
+
+    public func date(minute: Int) -> Date {
+        let extra = Int((Double(minute) / 1440).rounded(.down))
+        let rest = minute - extra * 1440
+        let parts = DateComponents(year: year, month: month, day: day + extra, hour: rest / 60, minute: rest % 60)
+        return Self.calendar.date(from: parts)!
+    }
+
+    public var week: [Day] {
+        let weekday = Self.calendar.component(.weekday, from: date(minute: 720))
+        let back = (weekday - Self.calendar.firstWeekday + 7) % 7
+        return (0..<7).map { adding($0 - back) }
+    }
+
+    public static func < (a: Day, b: Day) -> Bool { a.key < b.key }
+}
