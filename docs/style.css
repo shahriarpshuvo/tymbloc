@@ -123,11 +123,10 @@ h3 { font-size: 1rem; line-height: 1.4; font-weight: 600; }
 .tile { grid-column: span 6; display: flex; flex-direction: column; padding: var(--s3); background: var(--canvas); }
 .wide { grid-column: span 8; }
 .narrow { grid-column: span 4; }
-.mini { grid-column: span 3; }
-.tile h3 { margin-top: auto; }
+.about { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: auto; color: var(--ink); }
+.about .logo { color: var(--accent); }
+.mini .about { margin-top: 0; }
 .tile p { color: var(--soft); font-size: .9375rem; line-height: 1.45; padding-top: 2px; }
-.mini h3 { margin-top: var(--s2); }
-.icon { color: var(--accent); }
 .show { display: grid; align-content: center; justify-items: center; gap: 10px; min-height: 132px; margin-bottom: var(--s3); font-size: .875rem; line-height: 1.4; }
 .show em, .show i, .show u { font-style: normal; text-decoration: none; }
 .typed, .made, .said, .ask, .answer, .show ul { background: var(--field); border: 1px solid var(--line); }
@@ -215,7 +214,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; font: .875
   .across h2 { max-width: none; }
   .steps { gap: 44px; }
   .steps li + li::before { left: 0; top: -28px; transform: rotate(90deg); }
-  .mini { grid-column: span 6; }
   .split, .intro .body { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .intro .body { min-height: 0; }
   .tray, .demo, .plan { margin-inline: auto; }
