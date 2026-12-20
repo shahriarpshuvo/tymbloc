@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMenu()
         Look.apply()
-        UserDefaults.standard.set(MainView.Tab.board.rawValue, forKey: "tab")
+        UserDefaults.standard.set(MainView.Tab.calendar.rawValue, forKey: "tab")
         let position = "NSStatusItem Preferred Position tymbloc"
         if UserDefaults.standard.object(forKey: position) == nil {
             UserDefaults.standard.set(200, forKey: position)

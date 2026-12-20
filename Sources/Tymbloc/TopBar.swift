@@ -41,7 +41,7 @@ final class TopBar: NSObject, NSToolbarDelegate {
 }
 
 private struct TopLeft: View {
-    @AppStorage("tab") private var savedTab = MainView.Tab.board.rawValue
+    @AppStorage("tab") private var savedTab = MainView.Tab.calendar.rawValue
     @AppStorage("showsSidebar") private var showsSidebar = true
 
     var body: some View {

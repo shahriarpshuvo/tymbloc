@@ -14,13 +14,13 @@ struct MainView: View {
     }
 
     @Environment(Store.self) private var store
-    @AppStorage("tab") private var savedTab = Tab.board.rawValue
+    @AppStorage("tab") private var savedTab = Tab.calendar.rawValue
     @AppStorage("showsSidebar") private var showsSidebar = true
     @AppStorage("sidebarTab") private var sidebarTab = Sidebar.Tab.inbox.rawValue
     @AppStorage("sidebarWidth") private var sidebarWidth = 270.0
     @AppStorage("inspectorWidth") private var inspectorWidth = 300.0
 
-    private var tab: Tab { Tab(rawValue: savedTab) ?? .board }
+    private var tab: Tab { Tab(rawValue: savedTab) ?? .calendar }
 
     private var hasInspector: Bool {
         store.plan.task(store.openTask) != nil || (tab == .calendar && store.selectedSlot != nil)

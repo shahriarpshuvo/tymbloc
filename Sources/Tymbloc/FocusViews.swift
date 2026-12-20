@@ -82,7 +82,7 @@ struct FocusCard: View {
             }
             .frame(maxWidth: .infinity)
         } else {
-            LockedCard()
+            LockedCard(namesNext: startsOnReturn)
         }
     }
 
@@ -150,6 +150,7 @@ struct FocusCard: View {
 
 private struct LockedCard: View {
     @Environment(Store.self) private var store
+    let namesNext: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -178,7 +179,7 @@ private struct LockedCard: View {
                 }
             }
             if store.current != nil, let next = store.nextWork {
-                Label("Timer opens with \(Wording.name(next.block)), \(Wording.clock(next.start))", systemImage: "lock.fill")
+                Label(!namesNext && next.startDate == store.next?.startDate ? "Timer opens with the next block" : "Timer opens with \(Wording.name(next.block)), \(Wording.clock(next.start))", systemImage: "lock.fill")
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
         }
