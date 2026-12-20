@@ -50,7 +50,7 @@
   <section class="block sky" data-start="600" data-end="690">
     <p class="time">10:00 AM</p>
     <div class="body stack">
-      <div class="words">
+      <div class="words across">
         <h2>The same tasks, as a board or as a week</h2>
         <p>Drop a thought in Brain Dump. Drag it to To Do and it lands in a time block, so you know when you will do it.</p>
       </div>
@@ -84,7 +84,7 @@
 
   <section class="block amber" data-start="750" data-end="810">
     <p class="time">12:30 PM</p>
-    <div class="body split">
+    <div class="body split flip">
       <div class="words">
         <h2>A bullet journal, one page a day</h2>
         <p>Write short lines, and give each one a sign. Type / to choose, and the line goes where it belongs in your day.</p>
@@ -103,14 +103,24 @@
 
   <section class="block teal" data-start="810" data-end="870">
     <p class="time">1:30 PM</p>
-    <div class="body split">
-      <div class="words">
-        <h2>Write it in your own words, then approve the plan</h2>
-        <p>"Finish the checkout page, record a video this week, call Sam tonight, and gym every Monday."</p>
-        <p>The assistant turns that into tasks, reminders and blocks. Change or remove anything. Nothing is added until you say so.</p>
-        <p>It uses your own Claude or OpenAI key. With Claude Code, you need no key in the app.</p>
-      </div>
-      <img class="plan" src="images/assistant.webp" width="660" height="1120" loading="lazy" alt="A plan with two tasks, a reminder and a weekly gym block, and a button to add it to the day">
+    <div class="body stack">
+      <h2>Write it in your own words, then approve the plan</h2>
+      <ol class="steps">
+        <li>
+          <h3>You write</h3>
+          <blockquote>Finish the checkout page, record a video this week, call Sam tonight, and gym every Monday.</blockquote>
+          <p class="small">It uses your own Claude or OpenAI key. With Claude Code, you need no key in the app.</p>
+        </li>
+        <li>
+          <h3>It makes a plan</h3>
+          <img class="plan" src="images/assistant.webp" width="660" height="1120" loading="lazy" alt="A plan with two tasks, a reminder and a weekly gym block, and a button to add it to the day">
+        </li>
+        <li>
+          <h3>You decide</h3>
+          <p>Change the day, the block or the time. Remove what you do not want, or ask for something different.</p>
+          <p>Nothing is added until you press Add to My Day, and you can undo it.</p>
+        </li>
+      </ol>
     </div>
   </section>
 
@@ -204,7 +214,7 @@ cd tymbloc
   <section class="block rose" data-start="960" data-end="990">
     <p class="time">4:00 PM</p>
     <div class="body">
-      <div class="words">
+      <div class="words middle">
         <h2>Like it? Give it a star</h2>
         <p>Tymbloc is free and made in the open. A star helps other people find it.</p>
         <p class="actions"><a class="button star" href="https://github.com/shahriarpshuvo/tymbloc"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" fill="currentColor"/></svg>Star on GitHub</a><a class="link" href="https://github.com/shahriarpshuvo/tymbloc/issues/new/choose">Share an idea</a></p>
