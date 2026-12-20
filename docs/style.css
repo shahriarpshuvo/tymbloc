@@ -200,7 +200,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; font: .875
 .copy:hover { border-color: var(--accent); }
 .copy:active { background: var(--line); }
 
-.foot { display: flex; flex-wrap: wrap; gap: 0 var(--s3); margin: var(--s4) var(--edge); padding: var(--s2) 0 0 var(--rail); }
+.foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s3); margin: var(--s4) var(--edge); padding-top: var(--s2); }
 .foot a { font-size: .9375rem; display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); }
 
 @media (min-width: 900px) {
@@ -233,7 +233,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; font: .875
   .top nav a:not(.button) { display: none; }
   .code { grid-template-columns: minmax(0, 1fr); }
   .signs div { grid-template-columns: 7rem minmax(0, 1fr); }
-  .foot { padding-left: 0; }
   .button { width: 100%; justify-content: center; }
   .top nav .star { width: auto; }
   .top nav .star + .theme { margin-left: -4px; }
