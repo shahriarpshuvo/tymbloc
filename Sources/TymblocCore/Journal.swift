@@ -141,15 +141,16 @@ extension Plan {
     }
 
     public func nudges(after from: Date, through to: Date) -> [Nudge] {
-        let today = logicalDay(to)
-        return [today.adding(-1), today, today.adding(1)].flatMap { day in
-            timed(on: day).filter { !$0.done }.flatMap { entry in
-                (entry.kind == .reminder ? [0] : Array(Set(preferences.alerts))).map { lead in
-                    Nudge(entry: entry, day: day, minutes: lead, date: day.date(minute: entry.time! - lead))
+        let today = logicalDay(to), alerts = Array(Set(preferences.alerts))
+        var found: [Nudge] = []
+        for day in [today.adding(-1), today, today.adding(1)] {
+            for entry in timed(on: day) where !entry.done {
+                for lead in entry.kind == .reminder ? [0] : alerts {
+                    let date = day.date(minute: (entry.time ?? 0) - lead)
+                    if date > from, date <= to { found.append(Nudge(entry: entry, day: day, minutes: lead, date: date)) }
                 }
             }
         }
-        .filter { $0.date > from && $0.date <= to }
-        .sorted { $0.date < $1.date }
+        return found.sorted { $0.date < $1.date }
     }
 }
