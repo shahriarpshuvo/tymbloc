@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Tymbloc. Plan your day in blocks. Track the work you really do.">
+  <img src="docs/images/banner.png" alt="Tymbloc with the board, the calendar and the menu bar panel. Plan your day in blocks. Track the work you really do.">
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@ Tymbloc lives in your menu bar. It shows the time block you are in, tells you ou
 
 It is free and open source. There is no account and no server.
 
-[Install](#install) | [What it does](#what-it-does) | [Assistant](#the-assistant) | [Claude Code](#use-it-from-claude-code) | [Your data](#your-data) | [Contributing](CONTRIBUTING.md)
+[Website](https://shahriarpshuvo.github.io/tymbloc/) | [Install](#install) | [What it does](#what-it-does) | [Assistant](#the-assistant) | [Claude Code](#use-it-from-claude-code) | [Your data](#your-data) | [Contributing](CONTRIBUTING.md)
 
 ## Install
 

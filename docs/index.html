@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tymbloc, a time block planner for the Mac menu bar</title>
+<meta name="description" content="A free macOS menu bar planner. Plan your day in time blocks and track the work you really do.">
+<link rel="canonical" href="https://shahriarpshuvo.github.io/tymbloc/">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="images/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="images/favicon.png">
+<meta property="og:title" content="Tymbloc">
+<meta property="og:description" content="Plan your day in blocks. Track the work you really do.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shahriarpshuvo.github.io/tymbloc/">
+<meta property="og:image" content="https://shahriarpshuvo.github.io/tymbloc/images/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111216">
+<link rel="preload" href="fonts/barlow-semi-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#day">Skip to content</a>
+<header class="top">
+  <a class="name" href="./"><img src="images/favicon.png" alt="" width="32" height="32">Tymbloc</a>
+  <nav aria-label="Main">
+    <a href="#install">Install</a>
+    <a href="https://github.com/shahriarpshuvo/tymbloc">GitHub</a>
+  </nav>
+</header>
+
+<main id="day" class="day">
+  <div class="now" aria-hidden="true"><span></span></div>
+
+  <section class="block blue intro" data-start="540" data-end="600">
+    <p class="time">9:00 AM</p>
+    <div class="body">
+      <div class="words">
+        <h1>Plan your day in blocks. Track the work you really do.</h1>
+        <p class="lead">Tymbloc sits in your Mac menu bar. It shows the block you are in, speaks up before the next one, and counts the time you spend working.</p>
+        <p class="actions"><a class="button" href="#install">Install Tymbloc</a><a class="link" href="https://github.com/shahriarpshuvo/tymbloc">Read the code on GitHub</a></p>
+        <p class="small">Free and open source, for macOS 15 or later on Apple silicon.</p>
+      </div>
+      <img class="tray" src="images/tray.webp" width="640" height="1088" alt="The menu bar panel during Deep Work 1, with 25 minutes of 1 hour worked">
+    </div>
+  </section>
+
+  <section class="block plain" data-start="600" data-end="690">
+    <p class="time">10:00 AM</p>
+    <div class="body stack">
+      <div class="words">
+        <h2>The same tasks, as a board or as a week</h2>
+        <p>Drop a thought in Brain Dump. Drag it to To Do and it lands in a time block, so you know when you will do it.</p>
+      </div>
+      <div class="compare" style="--cut: 50%">
+        <img src="images/split-board.webp" width="1920" height="1320" loading="lazy" alt="The board with Brain Dump, To Do and Doing lists">
+        <img class="over" src="images/split-week.webp" width="1920" height="1320" loading="lazy" alt="The week view with each day split into blocks">
+        <div class="cut" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 6 3 12l6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <input type="range" min="0" max="100" value="50" aria-label="Slide between the board and the week">
+      </div>
+    </div>
+  </section>
+
+  <section class="block orange" data-start="690" data-end="750">
+    <p class="time">11:30 AM</p>
+    <div class="body split">
+      <div class="words">
+        <h2>An hour block is not an hour of work</h2>
+        <p>Press play when you start and pause when you stop. The time adds up, so you see 45 minutes when it was 45 minutes.</p>
+        <p>When the block ends, the timer stops and locks until your next work block. Prefer a countdown? Change it in Settings.</p>
+      </div>
+      <div class="demo">
+        <div class="dial">
+          <svg viewBox="0 0 160 160" aria-hidden="true"><circle class="track" cx="80" cy="80" r="72"/><circle class="arc" cx="80" cy="80" r="72" pathLength="100"/></svg>
+          <button type="button" aria-label="Start the timer"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path class="play" d="M7 4.5v15l13-7.5z"/><path class="pause" d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/><path class="again" d="M12 5a7 7 0 1 1-6.6 4.6M5 4.5v5.200h5.200" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <p class="count">0m</p>
+        <p class="small state" role="status">of 1h worked. Try it, a second is a minute here.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block teal" data-start="750" data-end="810">
+    <p class="time">12:30 PM</p>
+    <div class="body split">
+      <div class="words">
+        <h2>Write it in your own words, then approve the plan</h2>
+        <p>"Finish the checkout page, record a video this week, call Sam tonight, and gym every Monday."</p>
+        <p>The assistant turns that into tasks, reminders and blocks. Change or remove anything. Nothing is added until you say so.</p>
+        <p>It uses your own Claude or OpenAI key. With Claude Code, you need no key in the app.</p>
+      </div>
+      <img class="plan" src="images/assistant.webp" width="660" height="1120" loading="lazy" alt="A plan with two tasks, a reminder and a weekly gym block, and a button to add it to the day">
+    </div>
+  </section>
+
+  <section class="block plain" data-start="810" data-end="840">
+    <p class="time">1:30 PM</p>
+    <div class="body">
+      <h2 class="hidden">Also in the app</h2>
+      <dl class="short">
+        <div><dt>Spoken reminders</dt><dd>A natural voice on your Mac tells you what is next.</dd></div>
+        <div><dt>Daily journal</dt><dd>One Bullet Journal page a day. Type / to add a task, event or reminder.</dd></div>
+        <div><dt>Goal and streak</dt><dd>Set your deep work goal. A day that reaches it counts.</dd></div>
+        <div><dt>Spotify playlists</dt><dd>Paste your links and switch between them in the menu bar.</dd></div>
+        <div><dt>Your data</dt><dd>A file on your Mac, synced through your own iCloud Drive. No account.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="block blue" id="install" data-start="840" data-end="900">
+    <p class="time">2:00 PM</p>
+    <div class="body stack">
+      <div class="words">
+        <h2>Install Tymbloc</h2>
+        <p>You need macOS 15 or later on Apple silicon, and Xcode 26 or later. Paste this in Terminal. It builds the app, puts it in Applications and opens it.</p>
+      </div>
+      <div class="code"><pre tabindex="0"><code>git clone https://github.com/shahriarpshuvo/tymbloc.git
+cd tymbloc
+./scripts/build.sh install</code></pre><button type="button" class="copy">Copy</button></div>
+      <div class="words">
+        <h3>Plan from Claude Code</h3>
+        <p>Run this once, then ask it to plan your day. Keep Tymbloc open while you use it.</p>
+      </div>
+      <div class="code"><pre tabindex="0"><code>claude mcp add --scope user tymbloc -- /Applications/Tymbloc.app/Contents/MacOS/Tymbloc --mcp</code></pre><button type="button" class="copy">Copy</button></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <a href="https://github.com/shahriarpshuvo/tymbloc">GitHub</a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/issues/new/choose">Report a problem</a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/blob/main/CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/blob/main/LICENSE">MIT license</a>
+</footer>
+<script src="page.js" defer></script>
+</body>
+</html>
