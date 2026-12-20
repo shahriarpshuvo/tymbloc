@@ -90,3 +90,26 @@ for (const button of document.querySelectorAll('.copy')) {
 document.querySelector('.intro [data-download]').addEventListener('click', () => {
   setTimeout(() => document.querySelector('#install').scrollIntoView(), 600)
 })
+
+const root = document.documentElement
+const toggle = document.querySelector('.theme')
+const system = matchMedia('(prefers-color-scheme: dark)')
+
+function setTheme(theme) {
+  root.dataset.theme = theme
+  const name = `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`
+  toggle.ariaLabel = name
+  toggle.title = name
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#111216' : '#ffffff'
+}
+
+setTheme(root.dataset.theme)
+toggle.addEventListener('click', () => {
+  setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark')
+  try { localStorage.setItem('theme', root.dataset.theme) } catch {}
+})
+system.addEventListener('change', () => {
+  let saved = null
+  try { saved = localStorage.getItem('theme') } catch {}
+  if (!saved) setTheme(system.matches ? 'dark' : 'light')
+})
