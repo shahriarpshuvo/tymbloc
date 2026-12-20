@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="#install"><img src="docs/images/button-download.svg" alt="Download for Mac" height="46"></a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/releases/latest/download/Tymbloc.zip"><img src="docs/images/button-download.svg" alt="Download for Mac" height="46"></a>
   <a href="https://github.com/shahriarpshuvo/tymbloc/stargazers"><img src="docs/images/button-star.svg" alt="Star on GitHub" height="46"></a>
   <a href="https://shahriarpshuvo.github.io/tymbloc/"><img src="docs/images/button-website.svg" alt="Visit the website" height="46"></a>
 </p>
@@ -100,9 +100,15 @@
 
 You need macOS 15 or later and a Mac with Apple silicon.
 
-**Download.** The ready-made app comes with the first release, 1.0, on the [Releases](https://github.com/shahriarpshuvo/tymbloc/releases) page. Until then, build it with the three lines below.
+**Download.**
 
-**Build it yourself.** You need Xcode 26 or later. Paste this in Terminal:
+1. [Download Tymbloc for Mac](https://github.com/shahriarpshuvo/tymbloc/releases/latest/download/Tymbloc.zip) and open the zip.
+2. Drag Tymbloc to your Applications folder and open it.
+3. The first time, macOS stops it, because it is not signed with a paid Apple developer account. Open System Settings, Privacy & Security, scroll down, and click **Open Anyway**. You do this once.
+
+Look for Tymbloc in the menu bar.
+
+**Or build it yourself.** You need Xcode 26 or later. Paste this in Terminal:
 
 ```sh
 git clone https://github.com/shahriarpshuvo/tymbloc.git
@@ -110,15 +116,7 @@ cd tymbloc
 ./scripts/build.sh install
 ```
 
-It builds the app, puts it in Applications and opens it. Look for it in the menu bar.
-
-<details>
-<summary><b>If macOS will not open the downloaded app</b></summary>
-<br>
-
-Tymbloc is not signed with a paid Apple developer account, so macOS stops it the first time. Open System Settings, Privacy & Security, scroll down, and click **Open Anyway**. You do this once.
-
-</details>
+It builds the app, puts it in Applications and opens it.
 
 <details>
 <summary><b>How to remove it</b></summary>
@@ -137,6 +135,7 @@ Quit Tymbloc and delete it from Applications. Your plan stays in `~/Library/Appl
 
 - The current block and the time left, such as `Deep, 42m`, or your work time while the timer runs
 - A panel with the timer, today's goal, this block's tasks, a box to add a task, and your music
+- What comes next, and at what time
 - Make the block 15 minutes longer, start the next one now, take the day off, or mute the voice
 
 ### Board and tasks

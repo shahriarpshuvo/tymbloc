@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org): fixes raise the last number, new features raise the middle one, and changes that break something raise the first.
 
-## 1.0.0, not released yet
+## 1.0.0, 20 December 2026
 
 The first public version.
 

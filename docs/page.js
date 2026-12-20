@@ -87,13 +87,6 @@ for (const button of document.querySelectorAll('.copy')) {
   })
 }
 
-fetch('https://api.github.com/repos/shahriarpshuvo/tymbloc/releases?per_page=1')
-  .then(reply => reply.ok ? reply.json() : [])
-  .then(([release]) => {
-    const file = release?.assets.find(asset => asset.name.endsWith('.zip'))
-    if (!file) return
-    for (const link of document.querySelectorAll('[data-download]')) link.href = file.browser_download_url
-    document.querySelector('.ready').hidden = false
-    document.querySelector('.until').textContent = 'Prefer to build it yourself? You need Xcode 26 or later.'
-  })
-  .catch(() => {})
+document.querySelector('.intro [data-download]').addEventListener('click', () => {
+  setTimeout(() => document.querySelector('#install').scrollIntoView(), 600)
+})
