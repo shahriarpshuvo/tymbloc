@@ -29,6 +29,7 @@ TYMBLOC_DATA=/tmp/tymbloc build/Tymbloc.app/Contents/MacOS/Tymbloc
 | `Sources/Tymbloc` | The app: windows, menu bar, voice, assistant, MCP server. |
 | `Tests/TymblocCoreTests` | Tests for the rules. |
 | `scripts` | Build, icon and release scripts. |
+| `skills` | The skill that teaches Claude Code to use Tymbloc. |
 | `docs` | The website. After a change to `style.css`, `page.js` or a picture, run `./scripts/site.sh` so browsers load the new file. |
 
 ## Pull requests

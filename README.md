@@ -236,6 +236,19 @@ Start a new session and ask things like:
 - "Add gym every Monday at 6 PM"
 - "How much deep work did I do this week?"
 
+To make this work from any project, also add the [Tymbloc skill](skills/tymbloc/SKILL.md). It teaches Claude when to use Tymbloc and which tool fits, so "add this to my time block" is enough:
+
+```sh
+npx skills add shahriarpshuvo/tymbloc --global --agent claude-code
+```
+
+Or copy it by hand:
+
+```sh
+mkdir -p ~/.claude/skills/tymbloc
+curl -fsSL https://raw.githubusercontent.com/shahriarpshuvo/tymbloc/main/skills/tymbloc/SKILL.md -o ~/.claude/skills/tymbloc/SKILL.md
+```
+
 This needs no API key in Tymbloc. Keep Tymbloc open while you use it. It works with any MCP client that can run a local command.
 
 ## Your data
