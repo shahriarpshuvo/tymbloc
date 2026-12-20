@@ -65,9 +65,33 @@
       <p>Set your deep work goal for a day. Days that reach it build your streak and fill the heat map.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/tile-music.png" alt="The menu bar panel with a Spotify playlist at the bottom">
+      <img src="docs/images/tile-music.png" alt="Four Spotify playlists, with one ready to play">
       <h3>Your Spotify playlists, one click away</h3>
       <p>Add your playlists once. One starts with your timer and pauses when you rest. Switch or skip from the menu bar.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-sync.png" alt="The same plan on two Macs, with iCloud between them">
+      <h3>iCloud sync between your Macs</h3>
+      <p>Change your plan on one Mac and the other one follows, with voice notes and files. It uses your own iCloud Drive, so there is no new account.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-claude.png" alt="Claude Code moves a task to tomorrow in Tymbloc">
+      <h3>Plan from Claude Code</h3>
+      <p>Ask Claude Code to add tasks, move blocks or check your progress. It needs no API key in the app.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-voice.png" alt="A voice says that Deep Work 2 starts in 5 minutes">
+      <h3>A voice before the next block</h3>
+      <p>It runs on your Mac with no internet. Choose up to 5 alerts for every block, and write your own words for each.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-typing.png" alt="One typed line becomes a task with a project, tag, priority and time">
+      <h3>One line is enough</h3>
+      <p>Type the project, tag, priority and time with the task. Tymbloc puts each in its place.</p>
     </td>
   </tr>
 </table>
