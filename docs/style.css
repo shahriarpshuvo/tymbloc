@@ -9,6 +9,7 @@
   --blue: #eaeefc; --blue-bar: #3b5bdb;
   --orange: #fdeee4; --orange-bar: #d9571b;
   --teal: #e0f5f0; --teal-bar: #00866d;
+  --amber: #fcf2d9; --amber-bar: #b07400;
   --s1: 8px; --s2: 16px; --s3: 24px; --s4: 40px; --s5: 64px;
   --lift: 0 18px 40px -12px rgb(23 26 36 / .45);
   --rail: 104px; --corner: 8px; --edge: max(24px, calc((100vw - 1240px) / 2));
@@ -22,6 +23,7 @@
     --blue: #171d33; --blue-bar: #6680ec;
     --orange: #2c1c15; --orange-bar: #e76624;
     --teal: #0f2622; --teal-bar: #00a888;
+    --amber: #272010; --amber-bar: #d28e05;
   }
 }
 
@@ -54,6 +56,7 @@ h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; }
 .blue { --tint: var(--blue); --bar: var(--blue-bar); }
 .orange { --tint: var(--orange); --bar: var(--orange-bar); }
 .teal { --tint: var(--teal); --bar: var(--teal-bar); }
+.amber { --tint: var(--amber); --bar: var(--amber-bar); }
 .plain .body { border-top: 1px solid var(--line); border-radius: 0; }
 .words { position: relative; z-index: 2; display: grid; gap: var(--s2); max-width: 34em; }
 .words p { max-width: 62ch; }
@@ -103,6 +106,11 @@ h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; }
 .short div:last-child { border-bottom: 0; }
 .short dt { font-weight: 600; }
 .short dd { color: var(--soft); }
+.signs { display: grid; gap: var(--s1); padding-block: var(--s1); }
+.signs div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--s2); }
+.signs dt { display: flex; align-items: center; gap: 10px; align-self: start; font-weight: 600; }
+.signs svg { flex: none; width: 20px; height: 20px; fill: currentColor; }
+.signs .ring { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .plain:has(.short) .body { padding-block: var(--s3); }
 
 .code { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s1); padding: var(--s2); border-radius: var(--corner); background: var(--canvas); border: 1px solid var(--line); }
@@ -136,6 +144,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; font: 1rem
   .top nav { gap: var(--s2); }
   .short div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .code { grid-template-columns: minmax(0, 1fr); }
+  .signs div { grid-template-columns: 7rem minmax(0, 1fr); }
   .foot { padding-left: 0; }
   .button { width: 100%; justify-content: center; }
   .compare { aspect-ratio: 4 / 3.4; }

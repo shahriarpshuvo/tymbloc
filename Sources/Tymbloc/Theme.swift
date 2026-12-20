@@ -27,6 +27,7 @@ extension EnvironmentValues {
 extension Color {
     static let canvas = adaptive(light: 0xFFFFFF, dark: 0x111216)
     static let side = adaptive(light: 0xF6F6F9, dark: 0x18191E)
+    static let list = adaptive(light: 0xECEDF3, dark: 0x1B1D24)
     static let card = adaptive(light: 0xFFFFFF, dark: 0x212329)
     static let field = adaptive(light: 0xECECF2, dark: 0x26282F)
     static let pill = adaptive(light: 0xFFFFFF, dark: 0x41444F)

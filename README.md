@@ -12,7 +12,7 @@ Tymbloc lives in your menu bar. It shows the time block you are in, tells you ou
 
 It is free and open source. There is no account and no server.
 
-[Website](https://shahriarpshuvo.github.io/tymbloc/) | [Install](#install) | [What it does](#what-it-does) | [Assistant](#the-assistant) | [Claude Code](#use-it-from-claude-code) | [Your data](#your-data) | [Contributing](CONTRIBUTING.md)
+[Website](https://shahriarpshuvo.github.io/tymbloc/) | [Install](#install) | [What it does](#what-it-does) | [Bullet Journal](#bullet-journal) | [Assistant](#the-assistant) | [Claude Code](#use-it-from-claude-code) | [Your data](#your-data) | [Contributing](CONTRIBUTING.md)
 
 ## Install
 
@@ -46,7 +46,7 @@ Quit Tymbloc, then delete it from Applications. Your plan stays in `~/Library/Ap
 
 ### Board
 
-The main view. Brain Dump, To Do, Doing, Done and Cancelled, with a separate board for each project. Type a task into any list, drag it between lists, and set its priority on the card.
+The main view. Brain Dump, To Do, Doing, Done and Cancelled, with a separate board for each project. Every list has the same width, its cards scroll inside it, and the board scrolls sideways. Type a task into any list, drag it between lists, and set its priority on the card.
 
 ![The board with a task open](docs/images/board.png)
 
@@ -64,6 +64,26 @@ Day, 3 Days, Week and Month. Drag a block or its edges, and the blocks around it
 - In Settings you can make it count down instead, or start by itself when a deep work block begins.
 - It also stops when your Mac sleeps.
 
+### Bullet Journal
+
+<img src="docs/images/journal.png" alt="Today's journal page with the menu open after typing a slash" width="300" align="right">
+
+One page for each day, inspired by the [Bullet Journal](https://bulletjournal.com) method by Ryder Carroll: short lines, each with a sign that says what it is.
+
+Type `/` or `[` to pick from the menu, or use a shortcut:
+
+| Type | To get | What happens |
+| --- | --- | --- |
+| `[] ` or `. ` | Task | It becomes a real task in one of your blocks |
+| `[r] ` | Reminder | `[r] Call Sam at 5 PM` is spoken at 5 PM |
+| `[e] ` or `o ` | Event | It shows on the calendar, with alerts |
+| `- ` | Note | A plain line |
+| `* ` | Important | A star beside the line |
+
+You can also add a voice note, a photo or a file. Finished tasks get a cross, and tasks you move to another day get an arrow.
+
+<br clear="right">
+
 ### Progress
 
 Set a daily goal for deep work, 8 hours by default. A day that reaches it counts for your streak. You also see your finished sessions, a heat map of the year, and time by project.
@@ -72,7 +92,6 @@ Set a daily goal for deep work, 8 hours by default. A day that reaches it counts
 
 ### And also
 
-- **Journal:** one Bullet Journal page for each day. Type `/` or `[` to add a task, reminder, event, note, voice note or file. Reminders are spoken at their time.
 - **Music:** paste your Spotify playlist links in Settings and switch between them from the menu bar. This needs the Spotify app, installed and signed in.
 - **Menu bar:** the first word of the block and the time left, such as `Deep, 42m`, or your work time while the timer runs.
 
@@ -85,17 +104,6 @@ Fix the login page #product @bug !!! 30m
 ```
 
 One `!` is low, two is medium, three is high.
-
-In the journal:
-
-| Type | To get |
-| --- | --- |
-| `/` or `[` | A menu with every option |
-| `[] ` or `. ` | Task |
-| `[r] ` | Reminder, such as `[r] Call Sam at 5 PM` or `[r] Stretch in 20 minutes` |
-| `[e] ` or `o ` | Event |
-| `- ` | Note |
-| `* ` | Important |
 
 ## The assistant
 

@@ -77,32 +77,26 @@ struct BoardView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            GeometryReader { box in
-                if let project {
-                    columns(project.lists.count, box.size) { width in
-                        ForEach(project.lists) { list in
-                            ListColumn(project: project, list: list, filter: filter).frame(width: width)
-                        }
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    if let project {
+                        ForEach(project.lists) { list in ListColumn(project: project, list: list, filter: filter).frame(width: Self.listWidth) }
                         AddListButton(project: project).frame(width: 150)
-                    }
-                } else {
-                    let shown = Column.allCases.filter { $0 != .brainDump || !hidesInbox }
-                    columns(shown.count, box.size) { width in
-                        ForEach(shown, id: \.self) { StageColumn(column: $0, filter: filter).frame(width: width) }
+                    } else {
+                        ForEach(Column.allCases.filter { $0 != .brainDump || !hidesInbox }, id: \.self) { column in
+                            StageColumn(column: column, filter: filter).frame(width: Self.listWidth)
+                        }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .padding([.horizontal, .bottom], 16)
+            .id(projectID)
         }
     }
 
-    private func columns(_ count: Int, _ size: CGSize, @ViewBuilder _ content: (CGFloat) -> some View) -> some View {
-        let width = max(156, (size.width - CGFloat(count - 1) * 12) / CGFloat(count))
-        return ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) { content(min(width, 420)) }.frame(height: size.height, alignment: .top)
-        }
-        .scrollIndicators(.automatic)
-    }
+    private static let listWidth: CGFloat = 280
 
     private var filters: some View {
         HStack(spacing: 10) {
@@ -133,13 +127,14 @@ struct BoardView: View {
     }
 }
 
-private struct CardStack<Header: View>: View {
+private struct CardStack<Header: View, Footer: View>: View {
     @Environment(Store.self) private var store
     let tasks: [Todo]
     let empty: String
     let showsPlace: Bool
     let drop: (String, String?) -> Void
     @ViewBuilder let header: Header
+    @ViewBuilder let footer: Footer
     @State private var targeted = false
     @State private var above: String?
 
@@ -165,12 +160,16 @@ private struct CardStack<Header: View>: View {
                         Text(empty).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
             }
+            .scrollIndicators(.never)
+            .padding(.horizontal, -10)
+            footer
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(targeted ? Color.deep.opacity(0.15) : Color.side, in: .rect(cornerRadius: 12))
+        .background(targeted ? Color.deep.opacity(0.15) : Color.list, in: .rect(cornerRadius: 12))
         .dropDestination(for: String.self) { ids, _ in take(ids, before: nil) } isTargeted: { targeted = $0 }
     }
 
@@ -195,7 +194,8 @@ private struct StageColumn: View {
             }
         } header: {
             ColumnHeader(title: column.title, tasks: tasks)
-            AddTaskField(column: column)
+        } footer: {
+            AddTaskField(column: column, isPlain: true)
         }
     }
 
@@ -272,11 +272,13 @@ private struct ListColumn: View {
                     }
                 }
             }
+        } footer: {
             HStack(spacing: 8) {
                 Image(systemName: "plus").foregroundStyle(.secondary)
                 TextField("Add a task", text: $text, prompt: Text("Add a task")).labelsHidden().textFieldStyle(.plain).onSubmit(add)
             }
-            .fieldBox()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
         }
     }
 

@@ -6,6 +6,7 @@ struct AddTaskField: View {
     var slot: Slot?
     var column = Column.brainDump
     var prompt = "Add a task"
+    var isPlain = false
     @State private var text = ""
 
     var body: some View {
@@ -19,7 +20,9 @@ struct AddTaskField: View {
                     text = ""
                 }
         }
-        .fieldBox()
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(isPlain ? .clear : Color.field, in: .rect(cornerRadius: 8))
         .help("Add #project, @tag, !!! for high priority, and a time. For example: Fix login #product @bug !!! 30m")
     }
 }
@@ -394,7 +397,7 @@ struct TagPicker: View {
                             .padding(.horizontal, 9)
                             .frame(height: 24)
                             .background(on ? tag.tint.opacity(0.25) : Color.field, in: .capsule)
-                            .overlay(Capsule().strokeBorder(on ? tag.tint : .clear))
+                            .overlay(Capsule().inset(by: 0.5).stroke(on ? tag.tint : .clear))
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
