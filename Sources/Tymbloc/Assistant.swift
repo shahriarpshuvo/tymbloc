@@ -49,14 +49,16 @@ enum KeyStore {
 final class Assistant {
     typealias Object = [String: Any]
 
-    struct Entry: Identifiable {
-        enum Role { case user, assistant, action, problem }
-        let id = UUID()
-        let role: Role
-        let text: String
+    private struct Applied {
+        let keys: Set<String>
+        let before: Plan
     }
 
-    private(set) var entries: [Entry] = []
+    private(set) var draft: Store?
+    private(set) var brief: String?
+    private(set) var problem: String?
+    private(set) var asked = ""
+    private var applied: Applied?
     private(set) var isWorking = false
     private(set) var provider: Provider
     private(set) var model: String
@@ -72,7 +74,7 @@ final class Assistant {
     }
 
     @ObservationIgnored private let store: Store
-    @ObservationIgnored private let toolbox: Toolbox
+    @ObservationIgnored private(set) var base = Plan()
     @ObservationIgnored private var history: [Object] = []
     @ObservationIgnored private var key: String?
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -86,14 +88,13 @@ final class Assistant {
 
     A day has blocks, blocks hold tasks, and tasks hold notes. Each day also has one Bullet Journal. Write there with add_log and block 'journal': notes, events, reminders and tasks. A reminder with a time in its text, such as 'Call home at 7 PM', is spoken aloud at that time, so use it whenever they ask to be reminded. When something should happen again, set its repeat. "Every day", "every Friday" and "monthly" mean a repeating block or task, not many copies. Add a block when they name a time, and a task when they name work to do. If adding a block shortens others, say which.
 
-    Act straight away with the tools instead of asking for permission. Every change can be undone. Ask a question only when you cannot tell what they mean. Only delete things they asked you to delete.
+    This is not a chat. Your tools change a draft. The person sees every change as a short plan, edits it, and adds it to their day. Make the changes with the tools straight away, without asking for permission. Ask a question only when you cannot tell what they mean. Only delete things they asked you to delete. When they write again, change the draft you made.
 
-    Reply in one to three short plain sentences saying what you did and where it went. No markdown, no headings, no dashes used as punctuation.
+    When the draft is ready, reply in one or two short plain sentences about the plan, such as what fits today and what does not. Do not list the changes, because they see them. If they only asked a question, answer it briefly. No markdown, no headings, no dashes used as punctuation.
     """
 
-    init(store: Store, toolbox: Toolbox) {
+    init(store: Store) {
         self.store = store
-        self.toolbox = toolbox
         let saved = Provider(rawValue: UserDefaults.standard.string(forKey: "provider") ?? "") ?? .claude
         provider = saved
         address = UserDefaults.standard.string(forKey: "otherAddress") ?? ""
@@ -150,8 +151,36 @@ final class Assistant {
 
     func clear() {
         stop()
-        entries = []
+        draft = nil
+        brief = nil
+        problem = nil
+        applied = nil
         history = []
+    }
+
+    var changes: [Change] { draft.map { base.changes(to: $0.plan) } ?? [] }
+    var canUndo: Bool { applied != nil }
+
+    func drop(_ change: Change) {
+        guard let draft else { return }
+        draft.take(change.keys, from: base)
+        if changes.isEmpty { clear() }
+    }
+
+    func apply() {
+        guard let draft, !isWorking else { return }
+        let keys = changes.reduce(into: Set<String>()) { $0.formUnion($1.keys) }, count = changes.count, before = store.plan
+        store.take(keys, from: draft.plan)
+        clear()
+        applied = Applied(keys: keys, before: before)
+        brief = count == 1 ? "Added to your day." : "All \(count) changes are in your day."
+    }
+
+    func undo() {
+        guard let applied else { return }
+        store.take(applied.keys, from: applied.before)
+        clear()
+        brief = "Undone."
     }
 
     func stop() {
@@ -162,13 +191,20 @@ final class Assistant {
 
     func send(_ text: String) {
         guard !isWorking else { return }
-        entries.append(Entry(role: .user, text: text))
+        if applied != nil || !isReady { clear() }
         guard isReady else {
-            let lines = text.split(separator: "\n").map(String.init)
-            store.edit("Add Tasks") { plan in for line in lines { _ = plan.quickAdd(line) } }
-            let count = lines.count == 1 ? "1 task" : "\(lines.count) tasks"
-            entries.append(Entry(role: .assistant, text: "Added \(count) to Brain Dump. Set up the assistant in Settings to have them planned for you."))
+            let before = store.plan, lines = text.split(separator: "\n").map(String.init)
+            store.change { plan in for line in lines { _ = plan.quickAdd(line) } }
+            applied = Applied(keys: before.changes(to: store.plan).reduce(into: []) { $0.formUnion($1.keys) }, before: before)
+            brief = "Added \(lines.count == 1 ? "1 task" : "\(lines.count) tasks") to Brain Dump."
             return
+        }
+        asked = text
+        problem = nil
+        brief = nil
+        if changes.isEmpty {
+            base = store.plan
+            draft = Store(draftOf: store.plan)
         }
         isWorking = true
         work = Task {
@@ -176,10 +212,12 @@ final class Assistant {
             do {
                 try await run(text)
             } catch {
-                if !Task.isCancelled { entries.append(Entry(role: .problem, text: error.localizedDescription)) }
+                if Task.isCancelled { return }
+                problem = error.localizedDescription
                 history = start
             }
-            if !Task.isCancelled { isWorking = false }
+            if Task.isCancelled { return }
+            isWorking = false
         }
     }
 
@@ -190,6 +228,8 @@ final class Assistant {
     }
 
     private func run(_ text: String) async throws {
+        guard let draft else { return }
+        let toolbox = Toolbox(store: draft)
         let day = "<current_day>\(try toolbox.call("get_day", [:]))</current_day>"
         history.append(provider == .claude
             ? ["role": "user", "content": [["type": "text", "text": day], ["type": "text", "text": text]]]
@@ -198,13 +238,11 @@ final class Assistant {
             let (said, calls) = try await (provider == .claude ? askClaude() : askOpenAI())
             try Task.checkCancellation()
             let clean = said.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !clean.isEmpty { entries.append(Entry(role: .assistant, text: clean)) }
+            if !clean.isEmpty { brief = clean }
             if calls.isEmpty { return }
             let results = calls.map { call -> (id: String, text: String, failed: Bool) in
                 do {
-                    let result = try toolbox.call(call.name, call.input)
-                    if let label = Self.labels[call.name] { entries.append(Entry(role: .action, text: label)) }
-                    return (call.id, result, false)
+                    return (call.id, try toolbox.call(call.name, call.input), false)
                 } catch {
                     return (call.id, error.localizedDescription, true)
                 }
@@ -219,19 +257,15 @@ final class Assistant {
                 history += results.map { ["role": "tool", "tool_call_id": $0.id, "content": $0.failed ? "Error: \($0.text)" : $0.text] }
             }
         }
-        throw ToolProblem("This took too many steps, so I stopped. What was done so far is saved.")
+        throw ToolProblem("This took too many steps, so I stopped. Check the plan so far.")
     }
 
-    private static let labels = [
-        "add_tasks": "Added tasks", "update_tasks": "Changed tasks", "delete_tasks": "Deleted tasks",
-        "add_block": "Added a block", "update_block": "Changed a block", "delete_block": "Deleted a block",
-        "add_log": "Wrote it down", "check_block": "Checked a block", "update_project": "Changed a project", "focus": "Changed the focus timer",
-    ]
+    private static let tools = Toolbox.tools.filter { $0["name"] as? String != "focus" }
 
     private func askClaude() async throws -> (String, [Call]) {
         let reply = try await fetch("messages", [
             "model": model, "max_tokens": 16_000, "system": Self.instructions,
-            "cache_control": ["type": "ephemeral"], "tools": Toolbox.tools, "messages": history,
+            "cache_control": ["type": "ephemeral"], "tools": Self.tools, "messages": history,
         ].merging(model == Provider.claude.usualModel ? ["output_config": ["effort": "low"], "fallbacks": "default"] : [:]) { $1 })
         let content = reply["content"] as? [Object] ?? []
         switch reply["stop_reason"] as? String {
@@ -248,7 +282,7 @@ final class Assistant {
     }
 
     private func askOpenAI() async throws -> (String, [Call]) {
-        let tools = Toolbox.tools.map { tool -> Object in
+        let tools = Self.tools.map { tool -> Object in
             ["type": "function", "function": ["name": tool["name"]!, "description": tool["description"]!, "parameters": tool["input_schema"]!]]
         }
         let reply = try await fetch("chat/completions", [

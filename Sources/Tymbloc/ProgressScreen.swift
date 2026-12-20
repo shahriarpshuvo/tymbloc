@@ -50,8 +50,7 @@ struct ProgressScreen: View {
     @AppStorage("progressDays") private var range = 7
 
     var body: some View {
-        let stats = store.plan.stats()
-        let streak = store.plan.streak(today: store.today)
+        let plan = store.live, stats = plan.stats(), streak = plan.streak(today: store.today)
         let days = (0..<range).map { store.today.adding(-$0) }
         let recent = days.compactMap { stats[$0] }
         ScrollView {
@@ -77,7 +76,7 @@ struct ProgressScreen: View {
                     tile("\(recent.reduce(0) { $0 + $1.done })", "Tasks done, \(range) days", "checkmark.circle.fill")
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Focus timer by project, \(range) days").font(.headline)
+                    Text("Time by project, \(range) days").font(.headline)
                     projects(days.last!)
                 }
             }
@@ -88,7 +87,7 @@ struct ProgressScreen: View {
     }
 
     private func today(_ streak: Int) -> some View {
-        let deep = store.plan.stat(on: store.today).deep, goal = store.plan.preferences.deepGoal
+        let plan = store.live, deep = plan.stat(on: store.today).deep, goal = plan.preferences.deepGoal, sessions = plan.deepSessions(on: store.today)
         let blocks = store.plan.slots(on: store.today).filter { $0.block.kind.isWork }
         let ring = VStack(spacing: 14) {
             Ring(progress: Double(deep) / Double(max(1, goal)), color: .deepText, width: 12) {
@@ -104,6 +103,7 @@ struct ProgressScreen: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 190)
+            Text("\(sessions.done) of \(sessions.all) sessions done").fontWeight(.medium).monospacedDigit()
         }
         let list = VStack(alignment: .leading, spacing: 2) {
             Text("Work blocks today").font(.headline).padding(.bottom, 6)
@@ -125,7 +125,7 @@ struct ProgressScreen: View {
 
     private func message(_ deep: Int, _ goal: Int, _ streak: Int) -> String {
         if store.plan.isOff(store.today) { return "Today is off, so your streak is safe." }
-        if deep >= goal { return "Target reached. Today counts for your streak." }
+        if deep >= goal { return "Goal reached. Today counts for your streak." }
         let left = Wording.length(goal - deep)
         return streak > 0 ? "\(left) more keeps your \(streak) day streak." : "\(left) more starts a streak."
     }
@@ -139,6 +139,7 @@ struct ProgressScreen: View {
             Text(Wording.name(slot.block)).lineLimit(1)
             Text(Wording.range(slot)).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
             Spacer(minLength: 8)
+            if started, store.live.worked(slot) > 0 { Text(Wording.length(store.live.worked(slot))).monospacedDigit().foregroundStyle(.secondary) }
             if started {
                 Menu {
                     ForEach(Status.allCases, id: \.self) { option in
@@ -195,7 +196,7 @@ struct ProgressScreen: View {
                 }
             }
         } else {
-            Text("Start a focus timer on a task and your time will add up here.").foregroundStyle(.secondary)
+            Text("Start the timer in a work block and your time will add up here.").foregroundStyle(.secondary)
         }
     }
 }
@@ -241,7 +242,7 @@ private struct DeepWorkChart: View {
                     Text("\(hovered.short): \(Wording.length(stats[hovered]?.deep ?? 0)) deep, \(Wording.length(stats[hovered]?.shallow ?? 0)) shallow")
                 }
                 Spacer()
-                Text("The line is your \(Wording.length(goal)) target. A day that reaches it counts for your streak.")
+                Text("The line is your \(Wording.length(goal)) goal. A day that reaches it counts for your streak.")
             }
             .font(.caption)
             .foregroundStyle(.secondary)

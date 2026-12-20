@@ -245,9 +245,6 @@ private func expectWhole(_ plan: Plan, sourceLocation: SourceLocation = #_source
     #expect(grid.count % 7 == 0)
     #expect(grid.contains(Day(key: "2026-12-01")!) && grid.contains(Day(key: "2026-12-31")!))
     #expect(Day(key: "2026-01-31")!.addingMonths(1) == Day(key: "2026-02-28")!)
-    plan.startFocus(minutes: 50, now: at(900))
-    plan.extendFocus(by: 10)
-    #expect(plan.timer?.length == 3600)
 }
 
 @Test func journalLinesBecomeTasksRemindersAndEvents() {

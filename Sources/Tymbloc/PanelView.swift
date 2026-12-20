@@ -8,7 +8,8 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if store.plan.timer != nil || store.current != nil { FocusCard(inTray: true) } else { dayOff }
+            FocusCard()
+            if store.current != nil { TodayLine() }
             if store.plan.timer == nil, let slot = store.plan.unanswered(now: store.now).last {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Did you do \(Wording.name(slot.block))?").fontWeight(.semibold).lineLimit(1)
@@ -40,26 +41,15 @@ struct PanelView: View {
             }
             SaveWarning()
             footer
+            MusicRow()
         }
         .padding(16)
         .frame(width: 320)
     }
 
-    private var dayOff: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "beach.umbrella.fill").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Today is off").font(.title3.bold())
-                Text("No reminders today").foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            Button("Turn On") { store.change { $0.setOff(false, on: store.today) } }.buttonStyle(SoftButtonStyle())
-        }
-    }
-
     private var footer: some View {
         HStack(spacing: 8) {
-            if store.plan.timer == nil, let next = store.next {
+            if store.trackable != nil || store.current == nil, let next = store.next {
                 Text("Next: \(Wording.name(next.block)), \(Wording.clock(next.start))").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)

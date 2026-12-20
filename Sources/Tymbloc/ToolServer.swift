@@ -78,7 +78,7 @@ func answerMCP(_ line: Data, _ toolbox: Toolbox) -> Data? {
         return reply(id, "result", [
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": [String: Any]()],
-            "serverInfo": ["name": "tymbloc", "version": "5.1"],
+            "serverInfo": ["name": "tymbloc", "version": "1.0.0"],
             "instructions": "Tymbloc is the user's personal time block planner. Call get_day before planning so tasks go into real blocks.",
         ] as [String: Any])
     case "ping":

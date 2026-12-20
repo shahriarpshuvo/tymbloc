@@ -205,14 +205,12 @@ public struct Series: Codable, Equatable, Identifiable, Sendable {
 
 public struct Session: Codable, Equatable, Identifiable, Sendable {
     public var id: String
-    public var task: String?
     public var project: String?
     public var start: Date
     public var seconds: Int
 
-    public init(id: String = UUID().uuidString, task: String? = nil, project: String? = nil, start: Date, seconds: Int) {
+    public init(id: String = UUID().uuidString, project: String? = nil, start: Date, seconds: Int) {
         self.id = id
-        self.task = task
         self.project = project
         self.start = start
         self.seconds = seconds
@@ -222,21 +220,30 @@ public struct Session: Codable, Equatable, Identifiable, Sendable {
 public struct FocusTimer: Codable, Equatable, Sendable {
     public var id: String? = UUID().uuidString
     public var title: String
-    public var task: String?
     public var project: String?
+    public var day: String?
+    public var block: String?
+    public var up: Bool?
     public var isBreak: Bool
     public var length: Int
     public var began: Date
     public var resumed: Date?
     public var spent: Double = 0
 
+    public var countsUp: Bool { up == true }
+
     public func elapsed(at now: Date) -> Double {
-        min(Double(length), spent + max(0, resumed.map { now.timeIntervalSince($0) } ?? 0))
+        let total = spent + max(0, resumed.map { now.timeIntervalSince($0) } ?? 0)
+        return countsUp ? total : min(Double(length), total)
     }
 
     public func remaining(at now: Date) -> Int {
-        Int((Double(length) - elapsed(at: now)).rounded(.up))
+        max(0, Int((Double(length) - elapsed(at: now)).rounded(.up)))
     }
+}
+
+public enum TimerEvent: Equatable, Sendable {
+    case blockOver(Slot?), sessionOver, breakOver
 }
 
 extension Plan {
@@ -415,7 +422,6 @@ extension Plan {
         guard let i = tasks.firstIndex(where: { $0.id == id }), tasks[i].stage != stage else { return }
         tasks[i].stage = stage
         tasks[i].doneAt = stage.isOpen ? nil : now
-        if !stage.isOpen, timer?.task == id, timer?.isBreak == false { stopFocus(now: now) }
     }
 
     public mutating func move(_ id: String, to column: Column, today: Day, now: Date) {
@@ -446,7 +452,7 @@ extension Plan {
 
     public mutating func startDay(_ today: Day, now: Date) {
         for task in tasks where task.stage.isOpen && (task.day.map { $0 < today.key } ?? false) {
-            let touched = secondsSpent(on: task.id) > 0 || task.log.contains { $0.done }
+            let touched = task.log.contains { $0.done }
             if task.series != nil, !touched {
                 tasks.removeAll { $0.id == task.id }
                 continue
@@ -544,19 +550,27 @@ extension Plan {
         for i in series.indices { series[i].task.tags.removeAll { $0 == id } }
     }
 
-    public mutating func startFocus(task id: String? = nil, minutes: Int? = nil, now: Date) {
+    public func trackable(at now: Date) -> Slot? {
+        guard let slot = slot(at: now), slot.block.kind.isWork, !isOff(slot.day) else { return nil }
+        return slot
+    }
+
+    public var timerSlot: Slot? {
+        guard let timer, let day = timer.day.flatMap(Day.init(key:)), let block = timer.block else { return nil }
+        return slot(on: day, block)
+    }
+
+    public mutating func startFocus(minutes: Int? = nil, now: Date) {
         stopFocus(now: now)
-        let minutes = minutes ?? preferences.focusMinutes
-        if let task = task(id) {
-            timer = FocusTimer(title: task.title, task: task.id, project: task.project, isBreak: false, length: minutes * 60, began: now, resumed: now)
-            if task.stage == .todo { setStage(.doing, task.id, now: now) }
-        } else {
-            timer = FocusTimer(title: "Focus", project: slot(at: now)?.block.project, isBreak: false, length: minutes * 60, began: now, resumed: now)
-        }
+        guard let slot = trackable(at: now) else { return }
+        let left = Int(slot.endDate.timeIntervalSince(now)), down = preferences.countsDown
+        timer = FocusTimer(title: Wording.name(slot.block), project: slot.block.project, day: slot.day.key, block: slot.block.id, up: !down, isBreak: false,
+                           length: down ? min(left, (minutes ?? preferences.focusMinutes) * 60) : left, began: now, resumed: now)
     }
 
     public mutating func toggleFocus(now: Date) {
         guard var current = timer else { return }
+        if current.countsUp { return stopFocus(now: now) }
         if current.resumed == nil {
             current.resumed = now
         } else {
@@ -566,29 +580,39 @@ extension Plan {
         timer = current
     }
 
-    public mutating func extendFocus(by minutes: Int) {
-        timer?.length += minutes * 60
+    public mutating func extendFocus(by minutes: Int, now: Date) {
+        guard let current = timer, let end = timerSlot?.endDate else { return }
+        timer?.length = min(current.length + minutes * 60, Int(current.elapsed(at: now) + end.timeIntervalSince(now)))
     }
 
     public mutating func stopFocus(now: Date) {
         guard let current = timer else { return }
+        let seconds = Int(current.elapsed(at: min(now, timerSlot?.endDate ?? now)))
         timer = nil
-        let seconds = Int(current.elapsed(at: now))
-        guard !current.isBreak, seconds >= 60 else { return }
-        sessions.append(Session(id: current.id ?? UUID().uuidString, task: current.task, project: current.project, start: current.began, seconds: seconds))
+        guard !current.isBreak, seconds >= 10 else { return }
+        sessions.append(Session(id: current.id ?? UUID().uuidString, project: current.project, start: current.began, seconds: seconds))
     }
 
-    public mutating func finishFocus(now: Date) -> FocusTimer? {
-        guard let current = timer, current.remaining(at: now) <= 0 else { return nil }
-        stopFocus(now: now)
-        if !current.isBreak, preferences.breakMinutes > 0 {
-            timer = FocusTimer(title: "Break", task: current.task, isBreak: true, length: preferences.breakMinutes * 60, began: now, resumed: now)
+    public mutating func finishFocus(now: Date) -> TimerEvent? {
+        guard let current = timer else { return nil }
+        let slot = timerSlot
+        guard let end = slot?.endDate, now < end else {
+            stopFocus(now: now)
+            return .blockOver(slot)
         }
-        return current
+        guard !current.countsUp, current.remaining(at: now) <= 0 else { return nil }
+        stopFocus(now: now)
+        if current.isBreak { return .breakOver }
+        let rest = min(preferences.breakMinutes * 60, Int(end.timeIntervalSince(now)))
+        if rest >= 60 {
+            timer = FocusTimer(title: "Break", day: current.day, block: current.block, isBreak: true, length: rest, began: now, resumed: now)
+        }
+        return .sessionOver
     }
 
-    public func secondsSpent(on task: String) -> Int {
-        sessions.filter { $0.task == task }.reduce(0) { $0 + $1.seconds }
+    public func autoStart(at now: Date, after last: String?) -> Slot? {
+        guard preferences.autoStarts, timer == nil, let slot = trackable(at: now), slot.block.kind == .deepWork, slot.id != last else { return nil }
+        return slot
     }
 
     public func summary(_ slot: Slot) -> String {

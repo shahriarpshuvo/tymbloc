@@ -44,7 +44,8 @@ public enum Wording {
     }
 
     public static func timer(_ seconds: Int) -> String {
-        String(format: "%d:%02d", max(0, seconds) / 60, max(0, seconds) % 60)
+        let total = max(0, seconds), h = total / 3600, m = total / 60 % 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
     public static func spent(_ seconds: Int) -> String {

@@ -70,7 +70,7 @@ extension Plan {
         return rebuilt(from: chosen, times)
     }
 
-    private func rebuilt(from parts: [String: Part], _ times: [String: Date]) -> Plan {
+    func rebuilt(from parts: [String: Part], _ times: [String: Date]) -> Plan {
         var plan = self
         plan.stamps = times
         plan.extras = []

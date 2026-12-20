@@ -46,31 +46,105 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     #expect(plan.task(done)?.day == day.key)
 }
 
-@Test func focusTimerRecordsTime() {
+@Test func timerCountsUpAndAddsUpInItsBlock() {
     var plan = Plan()
-    #expect(plan.preferences.focusMinutes == 60 && plan.preferences.breakMinutes == 15)
+    let slot = plan.slots(on: day).first { $0.block.kind == .deepWork }!, start = slot.startDate, length = slot.end - slot.start
+    #expect(plan.preferences.countsDown == false && plan.preferences.autoStarts == false && plan.preferences.deepGoal == 480)
+    plan.startFocus(now: start + 600)
+    #expect(plan.timer?.countsUp == true && plan.timerSlot == slot)
+    #expect(plan.live(at: start + 900).seconds(in: slot) == 300)
+    plan.toggleFocus(now: start + 1200)
+    #expect(plan.timer == nil && plan.seconds(in: slot) == 600)
+    plan.startFocus(now: start + 1500)
+    #expect(plan.finishFocus(now: slot.endDate - 1) == nil)
+    #expect(plan.finishFocus(now: slot.endDate + 7200) == .blockOver(slot))
+    #expect(plan.timer == nil && plan.seconds(in: slot) == length * 60 - 900)
+    #expect(plan.worked(slot) == length - 15)
+    plan.startFocus(now: start)
+    plan.stopFocus(now: start + 5)
+    #expect(plan.sessions.count == 2)
+}
+
+@Test func timerOnlyRunsInWorkBlocks() {
+    var plan = Plan()
+    let rest = plan.slots(on: day).first { !$0.block.kind.isWork }!, deep = plan.slots(on: day).first { $0.block.kind == .deepWork }!
+    plan.startFocus(now: rest.startDate + 60)
+    #expect(plan.timer == nil)
+    plan.setOff(true, on: day)
+    plan.startFocus(now: deep.startDate + 60)
+    #expect(plan.timer == nil)
+    #expect(plan.deepSessions(on: day) == (0, 0))
+}
+
+@Test func timerCountsDownInsideItsBlock() {
+    var plan = Plan()
+    plan.preferences.countsDown = true
     plan.preferences.focusMinutes = 25
     plan.preferences.breakMinutes = 5
-    let id = plan.quickAdd("Ship #product")!.id
-    let start = at(900)
-    plan.startFocus(task: id, now: start)
-    #expect(plan.task(id)?.stage == .doing)
-    plan.toggleFocus(now: start + 600)
-    #expect(plan.timer?.remaining(at: start + 5000) == 900)
-    plan.toggleFocus(now: start + 5000)
-    #expect(plan.finishFocus(now: start + 5800) == nil)
-    #expect(plan.finishFocus(now: start + 9999)?.task == id)
-    #expect(plan.secondsSpent(on: id) == 1500)
-    #expect(plan.timer?.isBreak == true)
-    plan.stopFocus(now: start + 10_000)
-    #expect(plan.sessions.count == 1)
-    plan.startFocus(task: id, now: start + 20_000)
-    plan.setStage(.done, id, now: start + 20_300)
-    #expect(plan.timer == nil)
-    #expect(plan.secondsSpent(on: id) == 1800)
+    let slot = plan.slots(on: day).first { $0.block.kind == .deepWork }!, start = slot.startDate
     plan.startFocus(now: start)
-    plan.stopFocus(now: start + 30)
-    #expect(plan.sessions.count == 2)
+    plan.toggleFocus(now: start + 600)
+    #expect(plan.timer?.remaining(at: start + 900) == 900)
+    plan.toggleFocus(now: start + 900)
+    #expect(plan.finishFocus(now: start + 1700) == nil)
+    #expect(plan.finishFocus(now: start + 1800) == .sessionOver)
+    #expect(plan.timer?.isBreak == true && plan.seconds(in: slot) == 1500)
+    #expect(plan.finishFocus(now: start + 2100) == .breakOver)
+    plan.startFocus(minutes: 180, now: slot.endDate - 2520)
+    #expect(plan.timer?.length == 2520)
+    plan.extendFocus(by: 15, now: slot.endDate - 2000)
+    #expect(plan.timer?.length == 2520)
+    #expect(plan.finishFocus(now: slot.endDate) == .blockOver(slot))
+    #expect(plan.timer == nil)
+}
+
+@Test func timerStartsByItselfOnceForEachDeepBlock() {
+    var plan = Plan()
+    let slot = plan.slots(on: day).first { $0.block.kind == .deepWork }!, rest = plan.slots(on: day).first { !$0.block.kind.isWork }!
+    #expect(plan.autoStart(at: slot.startDate, after: nil) == nil)
+    plan.preferences.autoStarts = true
+    #expect(plan.autoStart(at: slot.startDate, after: nil) == slot)
+    #expect(plan.autoStart(at: slot.startDate + 60, after: slot.id) == nil)
+    #expect(plan.autoStart(at: rest.startDate, after: nil) == nil)
+    plan.startFocus(now: slot.startDate)
+    #expect(plan.autoStart(at: slot.startDate, after: nil) == nil)
+}
+
+@Test func timedWorkCountsInsteadOfTheWholeBlock() {
+    var plan = Plan()
+    let slot = plan.slots(on: day).first { $0.block.kind == .deepWork }!
+    let id = plan.quickAdd("Ship", day: day, block: slot.block.id)!.id
+    plan.setStage(.done, id, now: slot.startDate)
+    #expect(plan.deepSessions(on: day).done == 1)
+    plan.sessions = [Session(start: slot.startDate, seconds: 600)]
+    #expect(plan.worked(slot) == 10)
+    #expect(plan.stat(on: day).deep == 10)
+}
+
+@Test func draftChangesCanBeTakenOneByOne() {
+    var plan = Plan()
+    let old = plan.quickAdd("Old", day: day, block: "deep-1")!.id
+    var draft = plan
+    let a = draft.quickAdd("Ship #Newthing 30m", day: day, block: "deep-1")!.id, b = draft.quickAdd("Film a video")!.id
+    draft.tasks[draft.tasks.firstIndex { $0.id == a }!].log = [Entry(.task, "Step")]
+    draft.writeJournal("Call Sam at 7 PM", as: .reminder, on: day, now: at(900))
+    draft.setRule(Repeat(.day, from: day), task: b, today: day, now: at(900))
+    draft.tasks.removeAll { $0.id == old }
+    let changes = plan.changes(to: draft)
+    #expect(changes.filter { $0.id.hasPrefix("task:") }.count == 3)
+    #expect(changes.first { $0.id == "task:" + a }?.keys.count == 2)
+    #expect(changes.first { $0.id == "task:" + b }?.keys.count == 2)
+    #expect(changes.first { $0.id == "task:" + old }?.kind == .removed)
+    #expect(changes.contains { $0.id.hasPrefix("entry:") } && changes.contains { $0.id.hasPrefix("project:") })
+    let all = changes.reduce(into: Set<String>()) { $0.formUnion($1.keys) }
+    #expect(plan.changes(to: plan.taking(all, from: draft)).count == changes.count)
+    let less = draft.taking(changes.first { $0.id == "task:" + b }!.keys, from: plan)
+    #expect(less.task(b) == nil && less.series.isEmpty && less.task(a)?.steps.count == 1)
+    var later = plan
+    later.setStatus(.done, later.slot(on: day, "deep-2")!)
+    let result = later.taking(all, from: draft)
+    #expect(result.task(a) != nil && result.task(old) == nil && result.days[day.key]?.checks["deep-2"] != nil)
+    #expect(result.taking(all, from: later).changes(to: later).isEmpty)
 }
 
 @Test func streakNeedsTheDeepWorkGoal() {
@@ -163,9 +237,7 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     var plan = Plan()
     let a = plan.quickAdd("Ship", day: day, block: "deep-1")!.id, b = plan.quickAdd("Skip", day: day, block: "deep-1")!.id
     let slot = plan.slot(on: day, "deep-1")!
-    plan.startFocus(task: b, now: at(900))
-    plan.move(b, to: .cancelled, today: day, now: at(900) + 30)
-    #expect(plan.timer == nil)
+    plan.move(b, to: .cancelled, today: day, now: at(900))
     #expect(plan.tasks(in: .cancelled, today: day).map(\.id) == [b])
     #expect(plan.status(slot) == nil)
     plan.setStage(.done, a, now: at(902))

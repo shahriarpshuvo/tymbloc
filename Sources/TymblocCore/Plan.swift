@@ -97,6 +97,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var focusMinutes = 60
     public var breakMinutes = 15
     public var deepGoal = 480
+    public var countsDown = false
+    public var autoStarts = false
     public var playlists: [Playlist] = []
     public var playlist: String?
     public var playsWithFocus = true
@@ -111,6 +113,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         focusMinutes = try box.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? focusMinutes
         breakMinutes = try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? breakMinutes
         deepGoal = try box.decodeIfPresent(Int.self, forKey: .deepGoal) ?? deepGoal
+        countsDown = try box.decodeIfPresent(Bool.self, forKey: .countsDown) ?? countsDown
+        autoStarts = try box.decodeIfPresent(Bool.self, forKey: .autoStarts) ?? autoStarts
         playlists = try box.decodeIfPresent([Playlist].self, forKey: .playlists) ?? playlists
         playlist = try box.decodeIfPresent(String.self, forKey: .playlist)
         playsWithFocus = try box.decodeIfPresent(Bool.self, forKey: .playsWithFocus) ?? playsWithFocus

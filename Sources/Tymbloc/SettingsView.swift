@@ -258,14 +258,25 @@ private struct GeneralSettings: View {
                 .disabled(!store.plan.preferences.speaks)
                 voiceStatus
             }
-            Section("Streak") {
-                Picker("Deep work target for a day", selection: bind(\.deepGoal)) {
-                    ForEach(Array(stride(from: 60, through: 720, by: 60)), id: \.self) { Text(Wording.length($0)).tag($0) }
+            Section("Daily goal") {
+                Picker("Deep work for a day", selection: bind(\.deepGoal)) {
+                    ForEach(Array(stride(from: 30, through: 960, by: 30)), id: \.self) { Text(Wording.length($0)).tag($0) }
                 }
-                Text("A day counts for your streak when its deep work reaches this target. Days you turn off are skipped.").foregroundStyle(.secondary)
+                Text("A day counts for your streak when its deep work reaches this goal. Days you turn off are skipped.").foregroundStyle(.secondary)
             }
-            Section("Focus timer") {
-                Picker("Focus", selection: bind(\.focusMinutes)) {
+            Section("Timer") {
+                Picker("Direction", selection: bind(\.countsDown)) {
+                    Text("Counts up").tag(false)
+                    Text("Counts down").tag(true)
+                }
+                Text(store.plan.preferences.countsDown
+                    ? "It runs for one session, then a break. It always stops when the block ends."
+                    : "It adds up the time you really work in a block, and stops when the block ends.").foregroundStyle(.secondary)
+                Toggle("Start by itself when a deep work block begins", isOn: Binding(get: { store.plan.preferences.autoStarts }, set: { on in
+                    UserDefaults.standard.set(store.current?.id, forKey: "autoStarted")
+                    store.change { $0.preferences.autoStarts = on }
+                }))
+                Picker(store.plan.preferences.countsDown ? "Session" : "Remind me to rest after", selection: bind(\.focusMinutes)) {
                     ForEach([15, 25, 30, 45, 50, 60, 75, 90, 120], id: \.self) { Text(Wording.length($0)).tag($0) }
                 }
                 Picker("Break", selection: bind(\.breakMinutes)) {

@@ -38,10 +38,10 @@ struct FocusButton: View {
 
     var body: some View {
         Button { isOpen = true } label: {
-            if let timer = store.plan.timer {
+            if let timer = store.plan.timer, let clock = store.clock {
                 HStack(spacing: 7) {
-                    Ring(progress: timer.progress(store.now), color: timer.tint, width: 3) { EmptyView() }.frame(width: 16, height: 16)
-                    Text(Wording.timer(timer.remaining(at: store.now))).monospacedDigit()
+                    Ring(progress: clock.share, color: timer.tint, width: 3) { EmptyView() }.frame(width: 16, height: 16)
+                    Text(Wording.timer(clock.seconds)).monospacedDigit()
                 }
                 .opacity(timer.isPaused ? 0.6 : 1)
             } else {
@@ -52,105 +52,168 @@ struct FocusButton: View {
             }
         }
         .buttonStyle(SoftButtonStyle())
-        .help("Focus timer")
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) { FocusCard().padding(20).frame(width: 280) }
+        .help("Timer")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            VStack(spacing: 16) {
+                FocusCard(startsOnReturn: true)
+                TodayLine()
+                MusicRow()
+            }
+            .padding(20)
+            .frame(width: 300)
+        }
     }
 }
 
 struct FocusCard: View {
     @Environment(Store.self) private var store
-    var inTray = false
-    @State private var task: String?
+    var startsOnReturn = false
     @State private var minutes: Int?
 
     var body: some View {
-        VStack(spacing: 14) {
-            if let timer = store.plan.timer { running(timer) } else { ready }
-            MusicRow()
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder
-    private func running(_ timer: FocusTimer) -> some View {
-        let length = Wording.length(timer.length / 60)
-        heading(timer.isBreak ? "Break" : timer.title == "Focus" ? store.current.map { Wording.name($0.block) } ?? "Focus" : timer.title,
-                timer.isPaused ? "Paused" : timer.isBreak ? length : "\(length) of focus")
-        Dial(progress: timer.progress(store.now), color: timer.tint) {
-            RoundButton(icon: timer.isPaused ? "play.fill" : "pause.fill", name: timer.isPaused ? "Resume" : "Pause", size: 84, fill: timer.isBreak ? .calmFill : .deep) {
-                store.controlFocus { $0.toggleFocus(now: $1) }
+        if let slot = store.plan.timerSlot ?? store.trackable {
+            VStack(spacing: 14) {
+                VStack(spacing: 1) {
+                    Text(store.plan.timer?.isBreak == true ? "Break" : Wording.name(slot.block)).font(.title3.bold()).lineLimit(1)
+                    Text(Wording.range(slot)).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+                if store.plan.timer.map(\.countsUp) ?? !store.plan.preferences.countsDown { up(slot) } else { down(slot) }
             }
-        }
-        controls(Wording.timer(timer.remaining(at: store.now))) {
-            RoundButton(icon: timer.isBreak ? "forward.fill" : "stop.fill", name: timer.isBreak ? "Skip the break" : "Stop and save the time", size: 32) {
-                store.controlFocus { $0.stopFocus(now: $1) }
-            }
-        } more: {
-            RoundButton(icon: "plus", name: "Add 15 minutes", size: 32) { store.controlFocus { plan, _ in plan.extendFocus(by: 15) } }
-        }
-        if !inTray, !timer.isBreak, let task = store.plan.task(timer.task) {
-            Button { store.toggleDone(task) } label: { Label("Finish Task", systemImage: "checkmark") }.buttonStyle(SoftButtonStyle(wide: true))
-        }
-    }
-
-    @ViewBuilder
-    private var ready: some View {
-        let length = minutes ?? store.plan.preferences.focusMinutes
-        if inTray {
-            if let slot = store.current {
-                heading(Wording.name(slot.block), "\(Wording.length(Wording.minutes(from: store.now, to: slot.endDate))) left")
-            }
+            .frame(maxWidth: .infinity)
         } else {
-            chooser
-        }
-        Dial(progress: 0, color: .deepText) {
-            RoundButton(icon: "play.fill", name: "Start \(Wording.length(length)) of focus", size: 84, fill: .deep) {
-                store.startFocus(task, minutes: length)
-            }
-            .keyboardShortcut(inTray ? nil : .defaultAction)
-        }
-        controls(Wording.length(length)) {
-            RoundButton(icon: "minus", name: "15 minutes less", size: 32) { minutes = max(15, length - 15) }.disabled(length <= 15)
-        } more: {
-            RoundButton(icon: "plus", name: "15 minutes more", size: 32) { minutes = min(180, length + 15) }.disabled(length >= 180)
+            LockedCard()
         }
     }
 
     @ViewBuilder
-    private var chooser: some View {
-        let today = store.plan.tasks.filter { $0.stage.isOpen && $0.day == store.today.key }
-            .sorted { ($0.block == store.current?.block.id ? 0 : 1, $0.order) < ($1.block == store.current?.block.id ? 0 : 1, $1.order) }
-        if !today.isEmpty {
-            let menu = Menu {
-                Button("No task") { task = nil }
-                Divider()
-                ForEach(today) { item in Button(item.title) { task = item.id } }
-            } label: {
-                Text(store.plan.task(task)?.title ?? "Choose a task").lineLimit(1)
+    private func up(_ slot: Slot) -> some View {
+        let worked = store.live.seconds(in: slot), length = slot.end - slot.start, runs = store.plan.timer != nil
+        Dial(progress: Double(worked) / Double(max(1, length * 60)), color: .deepText) {
+            RoundButton(icon: runs ? "pause.fill" : "play.fill", name: runs ? "Pause and save the time" : "Start the timer", size: 84, fill: .deep) {
+                runs ? store.controlFocus { $0.stopFocus(now: $1) } : store.startFocus()
             }
-            .menuStyle(.borderlessButton)
-            ViewThatFits(in: .horizontal) {
-                menu.fixedSize()
-                menu.fixedSize(horizontal: false, vertical: true)
-            }
+            .keyboardShortcut(startsOnReturn ? .defaultAction : nil)
         }
-    }
-
-    private func heading(_ title: String, _ detail: String) -> some View {
-        VStack(spacing: 1) {
-            Text(title).font(.title3.bold()).lineLimit(1)
-            Text(detail).foregroundStyle(.secondary).monospacedDigit()
+        VStack(spacing: 0) {
+            clock(Wording.timer(worked))
+            Text("of \(Wording.length(length)) worked").foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func controls(_ time: String, @ViewBuilder _ less: () -> some View, @ViewBuilder more: () -> some View) -> some View {
+    @ViewBuilder
+    private func down(_ slot: Slot) -> some View {
+        if let timer = store.plan.timer {
+            Dial(progress: timer.progress(store.now), color: timer.tint) {
+                RoundButton(icon: timer.isPaused ? "play.fill" : "pause.fill", name: timer.isPaused ? "Resume" : "Pause", size: 84, fill: timer.isBreak ? .calmFill : .deep) {
+                    store.controlFocus { $0.toggleFocus(now: $1) }
+                }
+            }
+            sides(Wording.timer(timer.remaining(at: store.now))) {
+                RoundButton(icon: timer.isBreak ? "forward.fill" : "stop.fill", name: timer.isBreak ? "Skip the break" : "Stop and save the time", size: 32) {
+                    store.controlFocus { $0.stopFocus(now: $1) }
+                }
+            } more: {
+                RoundButton(icon: "plus", name: "Add 15 minutes", size: 32) { store.controlFocus { $0.extendFocus(by: 15, now: $1) } }
+                    .disabled(store.now.addingTimeInterval(Double(timer.remaining(at: store.now) + 60)) > slot.endDate)
+            }
+        } else {
+            let left = max(1, Wording.minutes(from: store.now, to: slot.endDate))
+            let length = min(left, minutes ?? store.plan.preferences.focusMinutes)
+            Dial(progress: 0, color: .deepText) {
+                RoundButton(icon: "play.fill", name: "Start \(Wording.length(length))", size: 84, fill: .deep) { store.startFocus(minutes: length) }
+                    .keyboardShortcut(startsOnReturn ? .defaultAction : nil)
+            }
+            sides(Wording.length(length)) {
+                RoundButton(icon: "minus", name: "15 minutes less", size: 32) { minutes = max(5, length - 15) }.disabled(length <= 5)
+            } more: {
+                RoundButton(icon: "plus", name: "15 minutes more", size: 32) { minutes = length + 15 }.disabled(length >= left)
+            }
+        }
+        let worked = store.live.focused(in: slot)
+        if worked > 0 { Text("\(Wording.length(worked)) of \(Wording.length(slot.end - slot.start)) worked").foregroundStyle(.secondary) }
+    }
+
+    private func clock(_ time: String) -> some View {
+        Text(time).font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
+    }
+
+    private func sides(_ time: String, @ViewBuilder _ less: () -> some View, @ViewBuilder more: () -> some View) -> some View {
         HStack(spacing: 10) {
             less()
-            Text(time).font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
-                .contentTransition(.numericText()).frame(minWidth: 124)
+            clock(time).frame(minWidth: 130)
             more()
         }
+    }
+}
+
+private struct LockedCard: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let slot = store.current {
+                let left = Wording.minutes(from: store.now, to: slot.endDate)
+                HStack(spacing: 12) {
+                    Ring(progress: 1 - Double(left) / Double(max(1, slot.end - slot.start)), color: store.tint(slot.block), width: 5) {
+                        Image(systemName: slot.block.icon).font(.system(size: 16)).foregroundStyle(store.tint(slot.block))
+                    }
+                    .frame(width: 48, height: 48)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Wording.name(slot.block)).font(.title3.bold()).lineLimit(1)
+                        Text("\(Wording.length(left)) left").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: "beach.umbrella.fill").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Today is off").font(.title3.bold())
+                        Text("No reminders today").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Turn On") { store.change { $0.setOff(false, on: store.today) } }.buttonStyle(SoftButtonStyle())
+                }
+            }
+            if store.current != nil, let next = store.nextWork {
+                Label("Timer opens with \(Wording.name(next.block)), \(Wording.clock(next.start))", systemImage: "lock.fill")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension Store {
+    var nextWork: Slot? {
+        (0..<7).lazy.flatMap { self.plan.isOff(self.today.adding($0)) ? [] : self.plan.slots(on: self.today.adding($0)) }
+            .first { $0.block.kind.isWork && $0.startDate > self.now }
+    }
+}
+
+struct TodayLine: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let plan = store.live, deep = plan.stat(on: store.today).deep, goal = plan.preferences.deepGoal, sessions = plan.deepSessions(on: store.today)
+        VStack(spacing: 6) {
+            HStack {
+                Text("\(Wording.length(deep)) of \(Wording.length(goal)) today")
+                Spacer(minLength: 8)
+                Text("\(sessions.done) of \(sessions.all) sessions")
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            GeometryReader { box in
+                Capsule().fill(Color.primary.opacity(0.1))
+                Capsule().fill(Color.deepText).frame(width: box.size.width * min(1, CGFloat(deep) / CGFloat(max(1, goal))))
+            }
+            .frame(height: 4)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

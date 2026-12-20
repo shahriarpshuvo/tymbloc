@@ -56,8 +56,6 @@ struct TaskRow: View {
         return [name, block].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private var isFocused: Bool { store.plan.timer.map { $0.task == task.id && !$0.isBreak } ?? false }
-
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             CheckButton(stage: task.stage, title: task.title) { store.toggleDone(task) }
@@ -78,23 +76,15 @@ struct TaskRow: View {
             }
             .padding(.top, 2)
             Spacer(minLength: 4)
-            if isFocused { focusButton }
         }
         .overlay(alignment: .topTrailing) {
-            if task.stage.isOpen, hovering, !isFocused {
-                HStack(spacing: 0) {
-                    if opens { priorityMenu }
-                    focusButton
-                }
-                .background(Color.card, in: .rect(cornerRadius: 6))
-            }
+            if task.stage.isOpen, hovering, opens { priorityMenu.background(Color.card, in: .rect(cornerRadius: 6)) }
         }
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .onTapGesture { if opens { store.openTask = task.id } }
         .draggable(task.id) { Text(task.title).padding(8).background(.regularMaterial, in: .rect(cornerRadius: 7)) }
         .contextMenu {
-            Button("Start Focus") { store.startFocus(task.id) }
             ForEach(Column.allCases.filter { $0 != task.column }, id: \.self) { column in
                 Button("Move to \(column.title)") { store.move(task.id, to: column) }
             }
@@ -104,16 +94,6 @@ struct TaskRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open") { store.openTask = task.id }
-    }
-
-    private var focusButton: some View {
-        Button { isFocused ? store.controlFocus { $0.stopFocus(now: $1) } : store.startFocus(task.id) } label: {
-            Image(systemName: isFocused ? "stop.fill" : "play.fill").frame(width: 22, height: 20).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.deepText)
-        .help(isFocused ? "Stop focus" : "Start focus")
-        .accessibilityLabel(isFocused ? "Stop focus" : "Start focus on \(task.title)")
     }
 
     private var priorityMenu: some View {
@@ -315,9 +295,6 @@ struct TaskInspector: View {
                 Text("None").tag(Int?.none)
                 ForEach(estimates, id: \.self) { Text(Wording.length($0)).tag(Int?.some($0)) }
             }
-            LabeledContent("Spent") {
-                Text(Wording.spent(store.plan.secondsSpent(on: task.id))).monospacedDigit().foregroundStyle(.secondary)
-            }
         }
         .formStyle(.columns)
         TagPicker(selection: bind(\.tags))
@@ -326,14 +303,6 @@ struct TaskInspector: View {
                 Text("Changed for this time only.").foregroundStyle(.secondary)
                 Button("Use Every Time") { store.change { $0.updateSeries(from: task.id) } }.buttonStyle(SoftButtonStyle())
             }
-        }
-        if store.plan.timer?.task == task.id {
-            FocusCard().padding(12).background(Color.field, in: .rect(cornerRadius: 10))
-        } else if task.stage.isOpen {
-            Button { store.startFocus(task.id) } label: {
-                Label("Focus for \(Wording.length(store.plan.preferences.focusMinutes))", systemImage: "timer")
-            }
-            .buttonStyle(StrongButtonStyle(wide: true))
         }
         VStack(alignment: .leading, spacing: 6) {
             Text("Notes and steps").font(.callout.weight(.semibold))
@@ -424,8 +393,8 @@ struct TagPicker: View {
                             .font(.callout)
                             .padding(.horizontal, 9)
                             .frame(height: 24)
-                            .background(on ? tag.tint.opacity(0.25) : Color.field, in: .rect(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? tag.tint : .clear))
+                            .background(on ? tag.tint.opacity(0.25) : Color.field, in: .capsule)
+                            .overlay(Capsule().strokeBorder(on ? tag.tint : .clear))
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)

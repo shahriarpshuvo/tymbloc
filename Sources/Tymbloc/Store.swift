@@ -30,7 +30,7 @@ final class Store {
 
     @ObservationIgnored let undo = UndoManager()
     @ObservationIgnored let folder: URL
-    @ObservationIgnored private let file: URL
+    @ObservationIgnored private let file: URL?
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     @ObservationIgnored private var dragBase: Plan?
     @ObservationIgnored private var saved: Plan
@@ -40,7 +40,8 @@ final class Store {
     init() {
         folder = ProcessInfo.processInfo.environment["TYMBLOC_DATA"].map { URL(fileURLWithPath: $0) }
             ?? URL.applicationSupportDirectory.appending(path: "Tymbloc")
-        file = folder.appending(path: "tymbloc.json")
+        let file = folder.appending(path: "tymbloc.json")
+        self.file = file
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let data = try? Data(contentsOf: file)
         isFirstLaunch = data == nil
@@ -58,6 +59,16 @@ final class Store {
         now = Date()
         focus = loaded.slot(at: Date())?.day ?? Day(Date())
         if isFirstLaunch { saveNow() }
+    }
+
+    init(draftOf plan: Plan) {
+        folder = FileManager.default.temporaryDirectory
+        file = nil
+        isFirstLaunch = false
+        self.plan = plan
+        saved = plan
+        now = Date()
+        focus = plan.slot(at: Date())?.day ?? Day(Date())
     }
 
     var today: Day { plan.slot(at: now)?.day ?? Day(now) }
@@ -139,9 +150,25 @@ final class Store {
         edit("Delete Task") { $0.tasks.removeAll { $0.id == id } }
     }
 
-    func startFocus(_ task: String? = nil, minutes: Int? = nil) {
-        now = Date()
-        edit("Start Focus") { $0.startFocus(task: task, minutes: minutes, now: now) }
+    func take(_ keys: Set<String>, from other: Plan) {
+        openTask = nil
+        selection = nil
+        undo.removeAllActions()
+        change { $0 = $0.taking(keys, from: other) }
+    }
+
+    var live: Plan { plan.live(at: now) }
+    var trackable: Slot? { plan.trackable(at: now) }
+
+    var clock: (seconds: Int, share: Double)? {
+        guard let timer = plan.timer else { return nil }
+        guard timer.countsUp, let slot = plan.timerSlot else { return (timer.remaining(at: now), timer.progress(now)) }
+        let worked = live.seconds(in: slot)
+        return (worked, Double(worked) / Double(max(1, (slot.end - slot.start) * 60)))
+    }
+
+    func startFocus(minutes: Int? = nil) {
+        controlFocus { $0.startFocus(minutes: minutes, now: $1) }
     }
 
     func extendBlock(by minutes: Int) {
@@ -288,6 +315,7 @@ final class Store {
     }
 
     private func save() {
+        guard file != nil else { return }
         pendingSave?.cancel()
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -296,6 +324,7 @@ final class Store {
     }
 
     func saveNow() {
+        guard let file else { return }
         pendingSave?.cancel()
         pendingSave = nil
         plan.stampChanges(since: saved, at: Date())

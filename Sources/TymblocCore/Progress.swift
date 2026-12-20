@@ -24,12 +24,28 @@ public struct DayStat: Equatable, Sendable {
 }
 
 extension Plan {
-    public func focused(in slot: Slot, _ list: [Session]? = nil) -> Int {
+    public func seconds(in slot: Slot, _ list: [Session]? = nil) -> Int {
         let seconds = (list ?? sessions).reduce(0.0) { sum, session in
             let end = session.start.addingTimeInterval(Double(session.seconds))
             return sum + max(0, min(end, slot.endDate).timeIntervalSince(max(session.start, slot.startDate)))
         }
-        return min(slot.end - slot.start, Int((seconds / 60).rounded()))
+        return min((slot.end - slot.start) * 60, Int(seconds))
+    }
+
+    public func focused(in slot: Slot, _ list: [Session]? = nil) -> Int {
+        Int((Double(seconds(in: slot, list)) / 60).rounded())
+    }
+
+    public func live(at now: Date) -> Plan {
+        guard timer != nil else { return self }
+        var copy = self
+        copy.stopFocus(now: now)
+        return copy
+    }
+
+    public func deepSessions(on day: Day) -> (done: Int, all: Int) {
+        let all = isOff(day) ? [] : slots(on: day).filter { $0.block.kind == .deepWork }
+        return (all.filter { status($0) == .done }.count, all.count)
     }
 
     public func status(_ slot: Slot) -> Status? {
@@ -44,7 +60,7 @@ extension Plan {
         let focus = focused(in: slot, list)
         if let check = days[slot.day.key]?.checks[slot.block.id] { return max(focus, check.minutes) }
         let own = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .cancelled }
-        return !own.isEmpty && own.allSatisfy { $0.stage == .done } ? slot.end - slot.start : focus
+        return focus == 0 && !own.isEmpty && own.allSatisfy { $0.stage == .done } ? slot.end - slot.start : focus
     }
 
     public mutating func setStatus(_ status: Status?, _ slot: Slot) {

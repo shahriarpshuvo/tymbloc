@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = Store()
     private lazy var voice = Voice(store: store)
     private lazy var toolbox = Toolbox(store: store)
-    private lazy var assistant = Assistant(store: store, toolbox: toolbox)
+    private lazy var assistant = Assistant(store: store)
     private var server: ToolServer?
     private let agenda = Agenda()
     private lazy var recorder = Recorder(store: store)
@@ -87,12 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let button = statusItem.button else { return }
         announcer?.watchTimer()
         if let timer = store.plan.timer {
-            let left = timer.remaining(at: store.now)
+            let clock = store.clock ?? (0, 0)
             let name = timer.isBreak ? "Break" : store.current.map { Wording.short($0.block) } ?? "Focus"
-            button.title = "\(name), \(Wording.timer(left))"
+            button.title = "\(name), \(Wording.timer(clock.seconds))"
             button.image = timer.resumed == nil ? Self.symbol("pause.circle")
-                : timer.isBreak ? Self.symbol("cup.and.saucer.fill") : Self.ring(1 - Double(left) / Double(max(1, timer.length)))
-            button.setAccessibilityLabel("\(timer.title), \(Wording.words(max(1, left / 60))) left")
+                : timer.isBreak ? Self.symbol("cup.and.saucer.fill") : Self.ring(clock.share)
+            button.setAccessibilityLabel("\(timer.title), \(Wording.words(max(1, clock.seconds / 60))) \(timer.countsUp ? "worked" : "left")")
         } else if let slot = store.current {
             let left = Wording.minutes(from: store.now, to: slot.endDate)
             let total = max(1, slot.end - slot.start)

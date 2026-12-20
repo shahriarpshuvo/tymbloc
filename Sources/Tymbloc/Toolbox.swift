@@ -92,10 +92,8 @@ final class Toolbox {
                 "lists": list(object(["name": text("List name."), "counts_as": ["type": "string", "enum": Stage.allCases.map(\.rawValue)]], ["name", "counts_as"]),
                               "Replaces the board's lists, in order. Needs at least one todo, one doing and one done list."),
             ], ["name"])),
-            tool("focus", "Control the focus timer.", object([
+            tool("focus", "Control the timer that tracks the real work time in the current deep or shallow work block. It stops when the block ends.", object([
                 "action": ["type": "string", "enum": ["start", "pause", "resume", "stop"]],
-                "minutes": number("Length when starting. Default comes from Settings."),
-                "task_id": text("Task to focus on when starting. Leave out to use the current block."),
             ], ["action"])),
             tool("check_block", "Record how a deep or shallow work block went. This decides the deep work total and the streak.", object([
                 "block": text("Block id or title."), "date": date,
@@ -157,8 +155,6 @@ final class Toolbox {
         result["repeat"] = store.plan.series.first { $0.id == task.series }?.rule.summary
         if !task.tags.isEmpty { result["tags"] = store.plan.tags.filter { task.tags.contains($0.id) }.map(\.name) }
         if !task.log.isEmpty { result["log"] = task.log.map(describe) }
-        let spent = store.plan.secondsSpent(on: task.id)
-        if spent > 0 { result["minutes_spent"] = spent / 60 }
         return result
     }
 
@@ -187,7 +183,10 @@ final class Toolbox {
                     "tasks": plan.tasks(on: day, block: slot.block.id).map(describe),
                 ]
                 result["project"] = plan.project(slot.block.project)?.name
-                if slot.block.kind.isWork, slot.startDate <= store.now { result["status"] = plan.status(slot)?.rawValue ?? "not checked" }
+                if slot.block.kind.isWork, slot.startDate <= store.now {
+                    result["status"] = plan.status(slot)?.rawValue ?? "not checked"
+                    result["minutes_worked"] = plan.worked(slot)
+                }
                 if !slot.block.detail.isEmpty { result["description"] = slot.block.detail }
                 let log = plan.log(on: day, slot.block.id)
                 if !log.isEmpty { result["log"] = log.map(describe) }
@@ -464,23 +463,22 @@ final class Toolbox {
     private func focus(_ input: Object) throws -> Object {
         switch input["action"] as? String {
         case "start":
-            let id = input["task_id"] as? String
-            if let id, store.plan.task(id) == nil { throw ToolProblem("No task with id '\(id)'.") }
-            store.startFocus(id, minutes: input["minutes"] as? Int)
+            guard store.trackable != nil else { throw ToolProblem("The timer only runs in a deep or shallow work block.") }
+            store.startFocus()
         case "pause": if store.plan.timer?.resumed != nil { store.controlFocus { $0.toggleFocus(now: $1) } }
-        case "resume": if store.plan.timer?.resumed == nil { store.controlFocus { $0.toggleFocus(now: $1) } }
+        case "resume": if store.plan.timer == nil { store.startFocus() } else if store.plan.timer?.resumed == nil { store.controlFocus { $0.toggleFocus(now: $1) } }
         case "stop": store.controlFocus { $0.stopFocus(now: $1) }
         default: throw ToolProblem("'action' must be start, pause, resume or stop.")
         }
         guard let timer = store.plan.timer else { return ["timer": "stopped"] }
-        return ["timer": timer.resumed == nil ? "paused" : "running", "title": timer.title, "left": Wording.timer(timer.remaining(at: store.now))]
+        return ["timer": timer.resumed == nil ? "paused" : "running", "title": timer.title, timer.countsUp ? "worked" : "left": Wording.timer(store.clock?.seconds ?? 0)]
     }
 
     private func progress(_ count: Int) -> Object {
-        let plan = store.plan, today = store.today, stats = plan.stats(), streak = plan.streak(today: today)
+        let plan = store.live, today = store.today, sessions = plan.deepSessions(on: today), stats = plan.stats(), streak = plan.streak(today: today)
         let days = (0..<min(max(count, 1), 365)).map { today.adding(-$0) }
         return [
-            "deep_work_goal_minutes": plan.preferences.deepGoal, "streak_days": streak.current, "best_streak_days": streak.best,
+            "deep_work_goal_minutes": plan.preferences.deepGoal, "deep_work_sessions_done_today": sessions.done, "deep_work_sessions_today": sessions.all, "streak_days": streak.current, "best_streak_days": streak.best,
             "days": days.map { day in
                 let stat = stats[day] ?? DayStat()
                 return ["date": day.key, "deep_work_minutes": stat.deep, "shallow_work_minutes": stat.shallow, "focus_minutes": stat.seconds / 60, "tasks_done": stat.done] as Object

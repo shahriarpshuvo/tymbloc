@@ -64,7 +64,10 @@ struct InspectorView: View {
         }
         .formStyle(.columns)
         if block.kind.isWork, slot.startDate <= store.now {
-            field("How did it go?") { StatusButtons(slot: slot) }
+            field("How did it go?") {
+                StatusButtons(slot: slot)
+                Text("\(Wording.length(store.live.worked(slot))) of \(Wording.length(slot.end - slot.start)) worked").foregroundStyle(.secondary).monospacedDigit()
+            }
         }
         field("Tasks") {
             let tasks = store.plan.tasks(on: slot.day, block: block.id)

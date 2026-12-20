@@ -1,0 +1,29 @@
+name: Problem
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what happened, and what you expected. Do not paste an API key.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tymbloc version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.5"
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots or other details

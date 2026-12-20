@@ -9,6 +9,7 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
     private var checked = Date()
     private var timer: Timer?
     private var seconds: Timer?
+    private var rested: String?
     private var activity: NSObjectProtocol?
     var onOpen: () -> Void = {}
 
@@ -20,7 +21,7 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Time block reminders")
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let focus = UNNotificationAction(identifier: "focus", title: "Start Focus")
+        let focus = UNNotificationAction(identifier: "focus", title: "Start Timer")
         let answers = Status.allCases.map { UNNotificationAction(identifier: $0.rawValue, title: $0.title) }
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "deepWork", actions: [focus], intentIdentifiers: []),
@@ -31,6 +32,8 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(tick), name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(tick), name: .NSSystemClockDidChange, object: nil)
         NotificationCenter.default.addObserver(
@@ -59,8 +62,13 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
     @objc func tick() {
         let now = Date()
         store.now = now
+        finish()
         store.sync()
         store.startDay()
+        if let slot = store.plan.autoStart(at: now, after: UserDefaults.standard.string(forKey: "autoStarted")) {
+            UserDefaults.standard.set(slot.id, forKey: "autoStarted")
+            store.startFocus()
+        }
         let from = max(min(checked, now), now.addingTimeInterval(-90))
         checked = now
         for alert in store.plan.alerts(after: from, through: now) {
@@ -85,7 +93,7 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
     private func ask(_ slot: Slot) {
         let content = UNMutableNotificationContent()
         content.title = "Did you do \(Wording.name(slot.block))?"
-        content.body = slot.block.kind == .deepWork ? "Your answer counts toward your deep work target." : "Your answer is saved on the block."
+        content.body = slot.block.kind == .deepWork ? "Your answer counts toward your daily goal." : "Your answer is saved on the block."
         content.categoryIdentifier = "check"
         content.userInfo = ["day": slot.day.key, "block": slot.block.id]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "check" + slot.id, content: content, trigger: nil))
@@ -104,16 +112,49 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         }
     }
 
+    @objc private func sleep() {
+        guard let timer = store.plan.timer, timer.resumed != nil, timer != store.syncedTimer else { return }
+        store.controlFocus { $0.toggleFocus(now: $1) }
+        store.saveNow()
+    }
+
     @objc private func second() {
         store.now = Date()
-        guard let timer = store.plan.timer, timer.remaining(at: store.now) <= 0 else { return }
+        finish()
+        remindToRest()
+    }
+
+    private func finish() {
         let now = store.now
+        var plan = store.plan
+        guard let event = plan.finishFocus(now: now) else { return }
         store.change { _ = $0.finishFocus(now: now) }
-        let text = timer.isBreak ? Voice.breakDone : Voice.focusDone(store.plan.preferences.breakMinutes)
+        switch event {
+        case .blockOver(let slot):
+            guard let slot else { return }
+            let worked = store.plan.focused(in: slot)
+            post("\(Wording.name(slot.block)) is over", "You worked \(Wording.length(worked)) of \(Wording.length(slot.end - slot.start)).")
+        case .sessionOver:
+            post("Session done", store.plan.timer == nil ? "Well done." : "Time for a break.", say: Voice.focusDone(store.plan.timer.map { $0.length / 60 } ?? 0))
+        case .breakOver:
+            post("Break is over", "Ready for the next one?", say: Voice.breakDone)
+        }
+    }
+
+    private func remindToRest() {
+        let wants = store.plan.preferences
+        guard let timer = store.plan.timer, timer.countsUp, wants.breakMinutes > 0, timer.id != rested, timer.elapsed(at: store.now) >= Double(wants.focusMinutes * 60),
+              let end = store.plan.timerSlot?.endDate, end.timeIntervalSince(store.now) > 300 else { return }
+        rested = timer.id
+        post("Time for a break", "You worked for \(Wording.length(wants.focusMinutes)) without a break. Pause the timer and rest for \(Wording.length(wants.breakMinutes)).",
+             say: "You have worked for \(Wording.words(wants.focusMinutes)). Take a \(wants.breakMinutes) minute break.")
+    }
+
+    private func post(_ title: String, _ body: String, say text: String? = nil) {
         let content = UNMutableNotificationContent()
-        content.title = timer.isBreak ? "Break is over" : "Focus done"
-        content.body = timer.isBreak ? "Ready for the next one?" : timer.title
-        if store.plan.preferences.speaks { voice.say(text) } else { content.sound = .default }
+        content.title = title
+        content.body = body
+        if let text, store.plan.preferences.speaks { voice.say(text) } else { content.sound = .default }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "focus", content: content, trigger: nil))
     }
 
@@ -123,7 +164,7 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         content.subtitle = Wording.range(alert.slot)
         let summary = store.plan.summary(alert.slot)
         content.body = summary.isEmpty ? Wording.message(alert.slot.block) : summary
-        if alert.slot.block.kind.isWork { content.categoryIdentifier = "deepWork" }
+        if alert.slot.block.kind.isWork, alert.minutes == 0, store.plan.timer == nil { content.categoryIdentifier = "deepWork" }
         if !store.plan.preferences.speaks { content.sound = .default }
         let request = UNNotificationRequest(identifier: alert.slot.id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
