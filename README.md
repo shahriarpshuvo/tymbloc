@@ -1,34 +1,84 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Tymbloc with the board, the calendar and the menu bar panel. Plan your day in blocks. Track the work you really do.">
+  <a href="https://shahriarpshuvo.github.io/tymbloc/"><img src="docs/images/banner.png" alt="Tymbloc with the board, the calendar and the menu bar panel. Plan your day in blocks. Track the work you really do."></a>
+</p>
+
+<h3 align="center">A free planner for your Mac menu bar</h3>
+
+<p align="center">
+  Plan your day in time blocks, hear a voice before the next one,<br>and see how long you really worked.
+</p>
+
+<p align="center">
+  <a href="#install"><img src="docs/images/button-download.svg" alt="Download for Mac" height="46"></a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/stargazers"><img src="docs/images/button-star.svg" alt="Star on GitHub" height="46"></a>
+  <a href="https://shahriarpshuvo.github.io/tymbloc/"><img src="docs/images/button-website.svg" alt="Visit the website" height="46"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/shahriarpshuvo/tymbloc/actions/workflows/test.yml"><img src="https://github.com/shahriarpshuvo/tymbloc/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-15%20or%20later-3b5bdb" alt="macOS 15 or later">
+  <img src="https://img.shields.io/badge/Apple%20silicon-3b5bdb" alt="Apple silicon">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b5bdb" alt="MIT license"></a>
+  <a href="https://github.com/shahriarpshuvo/tymbloc/stargazers"><img src="https://img.shields.io/github/stars/shahriarpshuvo/tymbloc?style=flat&color=ffc53d" alt="GitHub stars"></a>
 </p>
 
-Tymbloc lives in your menu bar. It shows the time block you are in, tells you out loud when the next one is close, and tracks how long you really worked in each block.
+<p align="center">
+  <a href="#install">Install</a> |
+  <a href="#every-feature">Every feature</a> |
+  <a href="#bullet-journal-shortcuts">Shortcuts</a> |
+  <a href="#use-it-from-claude-code">Claude Code</a> |
+  <a href="#your-data">Your data</a> |
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-It is free and open source. There is no account and no server.
+![The board with Brain Dump, To Do, Doing, Done and Cancelled](docs/images/shot-board.png)
 
-[Website](https://shahriarpshuvo.github.io/tymbloc/) | [Install](#install) | [What it does](#what-it-does) | [Bullet Journal](#bullet-journal) | [Assistant](#the-assistant) | [Claude Code](#use-it-from-claude-code) | [Your data](#your-data) | [Contributing](CONTRIBUTING.md)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-timer.png" alt="The timer at 25 minutes of 1 hour worked">
+      <h3>A timer that counts real work</h3>
+      <p>An hour block is not an hour of work. Press play, pause when you stop, and see the time add up. It locks when the block ends.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-journal.png" alt="Today's journal page with the menu open">
+      <h3>A bullet journal, one page a day</h3>
+      <p>Type / and choose. Tasks land in your blocks, events show on the calendar, and reminders are spoken at their time.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-assistant.png" alt="A plan from the assistant, ready to be added">
+      <h3>An assistant that asks first</h3>
+      <p>Write what you need to do in your own words. It makes a plan, you change it, and nothing is added until you say so.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-calendar.png" alt="The day view with time blocks">
+      <h3>A calendar with no gaps</h3>
+      <p>Day, 3 Days, Week and Month. Drag a block and the ones around it adjust by themselves.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-progress.png" alt="Progress with today's goal and a heat map of the year">
+      <h3>A goal, a streak and your whole year</h3>
+      <p>Set your deep work goal for a day. Days that reach it build your streak and fill the heat map.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/tile-music.png" alt="The menu bar panel with a Spotify playlist at the bottom">
+      <h3>Your Spotify playlists, one click away</h3>
+      <p>Add your playlists once. One starts with your timer and pauses when you rest. Switch or skip from the menu bar.</p>
+    </td>
+  </tr>
+</table>
 
 ## Install
 
 You need macOS 15 or later and a Mac with Apple silicon.
 
-### Download
+**Download.** The ready-made app comes with the first release, 1.0, on the [Releases](https://github.com/shahriarpshuvo/tymbloc/releases) page. Until then, build it with the three lines below.
 
-Version 1.0 is not published yet. Until then, build it yourself with the steps below. Once it is out:
-
-1. Download `Tymbloc.zip` from [Releases](https://github.com/shahriarpshuvo/tymbloc/releases) and open it.
-2. Drag Tymbloc to your Applications folder and open it.
-3. macOS will say it cannot check the app, because it is not signed with a paid Apple developer account. Open System Settings, Privacy & Security, scroll down, and click **Open Anyway**. You do this once.
-
-### Build it yourself
-
-You need Xcode 26 or later.
+**Build it yourself.** You need Xcode 26 or later. Paste this in Terminal:
 
 ```sh
 git clone https://github.com/shahriarpshuvo/tymbloc.git
@@ -36,94 +86,134 @@ cd tymbloc
 ./scripts/build.sh install
 ```
 
-This builds the app, puts it in Applications and opens it. Look for it in the menu bar.
+It builds the app, puts it in Applications and opens it. Look for it in the menu bar.
 
-### Remove it
+<details>
+<summary><b>If macOS will not open the downloaded app</b></summary>
+<br>
 
-Quit Tymbloc, then delete it from Applications. Your plan stays in `~/Library/Application Support/Tymbloc` until you delete that folder too.
+Tymbloc is not signed with a paid Apple developer account, so macOS stops it the first time. Open System Settings, Privacy & Security, scroll down, and click **Open Anyway**. You do this once.
 
-## What it does
+</details>
 
-### Board
+<details>
+<summary><b>How to remove it</b></summary>
+<br>
 
-The main view. Brain Dump, To Do, Doing, Done and Cancelled, with a separate board for each project. Every list has the same width, its cards scroll inside it, and the board scrolls sideways. Type a task into any list, drag it between lists, and set its priority on the card.
+Quit Tymbloc and delete it from Applications. Your plan stays in `~/Library/Application Support/Tymbloc` until you delete that folder too.
 
-![The board with a task open](docs/images/board.png)
+</details>
 
-### Calendar
+> [!TIP]
+> If Tymbloc helps you, press **Star** at the top of this page. It helps other people find it.
 
-Day, 3 Days, Week and Month. Drag a block or its edges, and the blocks around it adjust so the day never has gaps. Blocks and tasks can repeat.
+## Every feature
 
-![The calendar, with the journal beside it](docs/images/calendar.png)
+### Menu bar
+
+- The current block and the time left, such as `Deep, 42m`, or your work time while the timer runs
+- A panel with the timer, today's goal, this block's tasks, a box to add a task, and your music
+- Make the block 15 minutes longer, start the next one now, take the day off, or mute the voice
+
+### Board and tasks
+
+- Brain Dump, To Do, Doing, Done and Cancelled, with a separate board and your own lists for each project
+- Projects inside projects, tags, colors, and filters for tag and priority
+- Priority, time estimate, steps and notes on every task
+- Drag tasks between lists, into blocks, and to other days
+- Type `Fix the login page #product @bug !!! 30m` to set the project, tag, priority and time at once
+- Repeating tasks: every day, chosen weekdays, every 2 weeks or monthly
+- Unfinished tasks go back to Brain Dump the next day, and you can undo changes
+
+### Calendar and blocks
+
+- Day, 3 Days, Week and Month
+- Drag a block or its edges, and the day never has gaps or overlaps
+- Deep work, shallow work and routine blocks, each with its own project, notes and description
+- Blocks that repeat, and changes for one day, from now on, or for all days
+- Split a block in two, or take a whole day off
+- Events from the Calendar app, including Google Calendar, beside your blocks
 
 ### Timer
 
-- Press play in a deep or shallow work block. The timer counts up and shows your real work time, such as `45:00 of 1h`.
-- Pause and start again as often as you like. The time adds up.
-- When the block ends, the timer stops and locks. It opens again with the next work block.
-- In Settings you can make it count down instead, or start by itself when a deep work block begins.
-- It also stops when your Mac sleeps.
+- Counts up your real work time and shows it against the block, such as `45:00 of 1h`
+- Counts down with breaks instead, if you prefer
+- Stops and locks when the block ends, and opens again with the next work block
+- Starts by itself with each deep work block, if you turn that on
+- Reminds you to rest after an hour without a break
+- Stops when your Mac sleeps, so idle time is not counted
 
 ### Bullet Journal
 
-<img src="docs/images/journal.png" alt="Today's journal page with the menu open after typing a slash" width="300" align="right">
+- One page for each day, with tasks, events, reminders, notes and important lines
+- Voice notes, photos and files on the page
+- Tasks are real tasks on your board, and finishing one anywhere marks it here too
 
-One page for each day, inspired by the [Bullet Journal](https://bulletjournal.com) method by Ryder Carroll: short lines, each with a sign that says what it is.
+### Voice and reminders
 
-Type `/` or `[` to pick from the menu, or use a shortcut:
+- A natural voice says what is next. It runs on your Mac with no internet
+- Up to 5 alerts for every block, such as 5 minutes before and when it starts
+- Your own words for each block's reminder
+- Notifications with buttons to start the timer or to say how a block went
 
-| Type | To get | What happens |
-| --- | --- | --- |
-| `[] ` or `. ` | Task | It becomes a real task in one of your blocks |
-| `[r] ` | Reminder | `[r] Call Sam at 5 PM` is spoken at 5 PM |
-| `[e] ` or `o ` | Event | It shows on the calendar, with alerts |
-| `- ` | Note | A plain line |
-| `* ` | Important | A star beside the line |
+### Goal and progress
 
-You can also add a voice note, a photo or a file. Finished tasks get a cross, and tasks you move to another day get an arrow.
+- A daily deep work goal, from 30 minutes to 16 hours
+- Finished sessions today, current streak and best streak
+- A heat map of the year, deep work for each day, and time by project
+- Days off do not break your streak
 
-<br clear="right">
+### Assistant
 
-### Progress
+- Turns plain writing into tasks, reminders, events and blocks
+- Shows the plan first, so you can change it, remove parts of it, or undo it later
+- Plans your whole Brain Dump into today
+- Works with Claude, OpenAI, or any service with an OpenAI-style API, using your own key
 
-Set a daily goal for deep work, 8 hours by default. A day that reaches it counts for your streak. You also see your finished sessions, a heat map of the year, and time by project.
+### Music
 
-![Today, the heat map and deep work each day](docs/images/progress.png)
+- As many Spotify playlists and albums as you like, and you can switch between them
+- Starts with the timer, pauses on breaks, and repeats until you stop
+- Needs the Spotify app, installed and signed in. Tymbloc tells you if it is missing
 
-### And also
+### Sync, privacy and look
 
-- **Music:** paste your Spotify playlist links in Settings and switch between them from the menu bar. This needs the Spotify app, installed and signed in.
-- **Menu bar:** the first word of the block and the time left, such as `Deep, 42m`, or your work time while the timer runs.
+- Sync between your Macs through your own iCloud Drive, with voice notes and files
+- No account and no server. Your plan is a file on your Mac
+- API keys stay in your Keychain
+- Light, dark, or the same as your Mac
+- Opens at login, if you want
 
-## Type tasks quickly
+## Bullet Journal shortcuts
 
-Add `#project`, `@tag`, a priority and a time to any task:
+The journal is inspired by the [Bullet Journal](https://bulletjournal.com) method by Ryder Carroll: short lines, each with a sign that says what it is. Type `/` or `[` for the menu, or start a line with a shortcut and a space.
 
-```
-Fix the login page #product @bug !!! 30m
-```
+| Start with | You get | What happens |
+| :-- | :-- | :-- |
+| `[]` or `.` | Task | Becomes a real task in one of your blocks |
+| `[r]` | Reminder | `[r] Call Sam at 5 PM` is spoken at 5 PM |
+| `[e]` or `o` | Event | Shows on the calendar, with alerts |
+| `-` | Note | A plain line |
+| `*` | Important | Puts a star beside the line |
 
-One `!` is low, two is medium, three is high.
-
-## The assistant
-
-<img src="docs/images/assistant.png" alt="A plan from the assistant, ready to be added" width="300" align="right">
-
-Write what you need to do in your own words, such as "finish the billing page, remind me to call Sam at 5 PM, and gym every Monday at 6 PM".
-
-The assistant turns it into tasks, reminders and blocks, and shows you the plan first. Change or remove anything, then press **Add to My Day**. Nothing is added before that.
-
-It works with Claude, OpenAI, or any service with an OpenAI-style API. Open Assistant in the sidebar and paste your API key. The key is kept in your Keychain. Without one, each line you write becomes a task in Brain Dump.
-
-<br clear="right">
+A finished task gets a cross, and a task you move to another day gets an arrow.
 
 ## Use it from Claude Code
+
+Tymbloc has a built-in MCP server. Run this once:
 
 ```sh
 claude mcp add --scope user tymbloc -- /Applications/Tymbloc.app/Contents/MacOS/Tymbloc --mcp
 ```
 
-Start a new session and ask things like "put these three things in my deep work blocks today" or "move the billing task to tomorrow". This needs no API key in Tymbloc. Keep Tymbloc open while you use it. It works with any MCP client that can run a local command.
+Start a new session and ask things like:
+
+- "Put these three things in my deep work blocks today"
+- "Move the billing task to tomorrow"
+- "Add gym every Monday at 6 PM"
+- "How much deep work did I do this week?"
+
+This needs no API key in Tymbloc. Keep Tymbloc open while you use it. It works with any MCP client that can run a local command.
 
 ## Your data
 
@@ -131,18 +221,18 @@ Your plan is a file on your Mac: `~/Library/Application Support/Tymbloc/tymbloc.
 
 To use more than one Mac, install Tymbloc on each and sign in to the same Apple Account. Sync through iCloud Drive is on by default, and you can turn it off in Settings. If the same item was changed on two Macs, the newer change wins. Your API key is not synced.
 
-Tymbloc goes online only to download the voice model once, to look up the name of a playlist you add, and to reach your AI service when you use the assistant.
+Tymbloc goes online only to download the voice once, to look up the name of a playlist you add, and to reach your AI service when you use the assistant.
 
 ## Good to know
 
 - Nothing shows or speaks while the Mac is asleep.
 - Focus modes hide notifications, but the voice still plays. To see the notifications too, allow Tymbloc in System Settings, Focus.
-- To see Google Calendar events beside your blocks, add your Google account in System Settings, Internet Accounts, and turn on "Show events from the Calendar app".
+- To see Google Calendar events, add your Google account in System Settings, Internet Accounts, and turn on "Show events from the Calendar app".
 
-## Thanks
+## Help and contribute
 
-The voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model that runs on your Mac through [FluidAudio](https://github.com/FluidInference/FluidAudio).
+Found a problem or have an idea? [Open an issue](https://github.com/shahriarpshuvo/tymbloc/issues/new/choose). To work on the code, read [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in the [changelog](CHANGELOG.md).
 
-## License
+The voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model that runs through [FluidAudio](https://github.com/FluidInference/FluidAudio).
 
-[MIT](LICENSE)
+Tymbloc is free under the [MIT license](LICENSE).
