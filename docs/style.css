@@ -244,3 +244,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; font: .875
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+.foot .badge { flex-basis: 100%; justify-content: center; }
+.foot .badge img { width: 160px; height: 40px; }
