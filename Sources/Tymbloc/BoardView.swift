@@ -7,6 +7,15 @@ extension Stage {
         case .todo: "To do"
         case .doing: "Doing"
         case .done: "Done"
+        case .cancelled: "Cancelled"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .todo, .doing: "circle"
+        case .done: "checkmark.circle.fill"
+        case .cancelled: "xmark.circle.fill"
         }
     }
 }
@@ -35,7 +44,7 @@ struct BoardFilter: Equatable {
 struct BoardView: View {
     @Environment(Store.self) private var store
     @Environment(\.actions) private var actions
-    @AppStorage("showsSidebar") private var showsSidebar = true
+    let hidesInbox: Bool
     @AppStorage("boardProject") private var projectID = ""
     @State private var filter = BoardFilter()
 
@@ -77,7 +86,7 @@ struct BoardView: View {
                         AddListButton(project: project).frame(width: 150)
                     }
                 } else {
-                    let shown = Column.allCases.filter { $0 != .brainDump || !showsSidebar }
+                    let shown = Column.allCases.filter { $0 != .brainDump || !hidesInbox }
                     columns(shown.count, box.size) { width in
                         ForEach(shown, id: \.self) { StageColumn(column: $0, filter: filter).frame(width: width) }
                     }
@@ -88,7 +97,7 @@ struct BoardView: View {
     }
 
     private func columns(_ count: Int, _ size: CGSize, @ViewBuilder _ content: (CGFloat) -> some View) -> some View {
-        let width = max(196, (size.width - CGFloat(count - 1) * 12) / CGFloat(count))
+        let width = max(156, (size.width - CGFloat(count - 1) * 12) / CGFloat(count))
         return ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 12) { content(min(width, 420)) }.frame(height: size.height, alignment: .top)
         }
@@ -186,16 +195,17 @@ private struct StageColumn: View {
             }
         } header: {
             ColumnHeader(title: column.title, tasks: tasks)
-            if column != .done { AddTaskField(column: column) }
+            AddTaskField(column: column)
         }
     }
 
     private var empty: String {
         switch column {
         case .brainDump: "Nothing on your mind."
-        case .planned: "Nothing planned. Drag a task here to give it a block today."
+        case .planned: "Drag a task here to give it a block today."
         case .doing: "Drag a task here when you start it."
         case .done: "Finished tasks from the last 7 days show here."
+        case .cancelled: "Drag a task here if you decide not to do it."
         }
     }
 }

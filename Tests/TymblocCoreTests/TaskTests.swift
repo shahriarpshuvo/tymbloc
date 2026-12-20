@@ -158,3 +158,55 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     #expect(!plan.routine.contains { $0.project == "product" })
     #expect(!plan.blocks(on: day).contains { $0.project == "product" })
 }
+
+@Test func cancelledTasksAreClosed() throws {
+    var plan = Plan()
+    let a = plan.quickAdd("Ship", day: day, block: "deep-1")!.id, b = plan.quickAdd("Skip", day: day, block: "deep-1")!.id
+    let slot = plan.slot(on: day, "deep-1")!
+    plan.startFocus(task: b, now: at(900))
+    plan.move(b, to: .cancelled, today: day, now: at(900) + 30)
+    #expect(plan.timer == nil)
+    #expect(plan.tasks(in: .cancelled, today: day).map(\.id) == [b])
+    #expect(plan.status(slot) == nil)
+    plan.setStage(.done, a, now: at(902))
+    #expect(plan.status(slot) == .done)
+    #expect(plan.stats()[day]?.done == 1)
+    #expect(plan.summary(slot) == "Ship")
+    plan.startDay(day.adding(1), now: at(900, 1))
+    #expect(plan.task(b)?.column == .cancelled)
+    #expect(plan.tasks(in: .cancelled, today: day.adding(9)).isEmpty)
+    plan.move(b, to: .brainDump, today: day, now: at(903))
+    #expect(plan.task(b)?.column == .brainDump && plan.task(b)?.doneAt == nil)
+}
+
+@Test func onlyCancelledTasksDoNotFinishABlock() {
+    var plan = Plan()
+    let id = plan.quickAdd("Skip", day: day, block: "deep-1")!.id
+    plan.setStage(.cancelled, id, now: at(900))
+    #expect(plan.status(plan.slot(on: day, "deep-1")!) == nil)
+    #expect(plan.stats()[day]?.done ?? 0 == 0)
+}
+
+@Test func oldProjectsGetACancelledList() throws {
+    let old = #"{"id":"p","name":"P","color":1,"lists":[{"id":"todo","name":"To Do","stage":"todo"},{"id":"doing","name":"Doing","stage":"doing"},{"id":"done","name":"Done","stage":"done"}]}"#
+    let project = try JSONDecoder().decode(Project.self, from: Data(old.utf8))
+    #expect(project.lists.map(\.stage) == [.todo, .doing, .done, .cancelled])
+    #expect(try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project)) == project)
+}
+
+@Test func playlistLinks() throws {
+    let id = "spotify:playlist:37i9dQZF1DX8Uebhn9wzrS"
+    #expect(Playlist(link: " https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS?si=abc ")?.id == id)
+    #expect(Playlist(link: "https://open.spotify.com/intl-de/playlist/37i9dQZF1DX8Uebhn9wzrS")?.id == id)
+    #expect(Playlist(link: id)?.page == "https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS")
+    #expect(Playlist(link: "https://open.spotify.com/album/1abc")?.id == "spotify:album:1abc")
+    for bad in ["", "lofi", "https://example.com/playlist/1abc", "spotify:playlist:a\" & quit", "https://open.spotify.com/track/1abc"] { #expect(Playlist(link: bad) == nil) }
+    var wants = Preferences()
+    #expect(wants.music == nil && wants.playsWithFocus)
+    wants.playlists = [Playlist(id: id, name: "A"), Playlist(id: "spotify:album:1", name: "B")]
+    #expect(wants.music?.name == "A")
+    wants.playlist = "spotify:album:1"
+    #expect(wants.music?.name == "B")
+    #expect(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(wants)) == wants)
+    #expect(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).playlists.isEmpty)
+}

@@ -3,12 +3,13 @@ import SwiftUI
 import TymblocCore
 
 struct SettingsView: View {
-    private enum Page: String, CaseIterable {
-        case general = "General", projects = "Projects", assistant = "Assistant"
+    enum Page: String, CaseIterable {
+        case general = "General", projects = "Projects", music = "Music", assistant = "Assistant"
         var icon: String {
             switch self {
             case .general: "gearshape"
             case .projects: "folder"
+            case .music: "music.note"
             case .assistant: "sparkles"
             }
         }
@@ -22,6 +23,7 @@ struct SettingsView: View {
             switch Page(rawValue: page) ?? .general {
             case .general: GeneralSettings()
             case .projects: ProjectSettings()
+            case .music: MusicSettings()
             case .assistant: AssistantSettings()
             }
         }

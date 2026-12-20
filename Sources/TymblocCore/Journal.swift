@@ -125,7 +125,7 @@ extension Plan {
     public mutating func toggleJournal(_ id: String, on day: Day, now: Date) {
         guard let entry = journal(on: day).first(where: { $0.id == id }) else { return }
         if let task = task(entry.link) {
-            setStage(task.stage == .done ? .todo : .done, task.id, now: now)
+            setStage(task.stage.isOpen ? .done : .todo, task.id, now: now)
         } else {
             changeJournal(id, on: day, now: now) { $0.done.toggle() }
         }
@@ -133,7 +133,7 @@ extension Plan {
 
     public func journalLine(_ entry: Entry, on day: Day) -> (text: String, done: Bool, moved: Bool) {
         guard let task = task(entry.link) else { return (entry.text, entry.done, false) }
-        return (task.title, task.stage == .done, task.stage != .done && task.day != day.key)
+        return (task.title, !task.stage.isOpen, task.stage.isOpen && task.day != day.key)
     }
 
     public func timed(on day: Day) -> [Entry] {

@@ -71,6 +71,24 @@ public struct DayRecord: Codable, Equatable, Sendable {
     }
 }
 
+public struct Playlist: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    public init?(link: String) {
+        let clean = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = clean.wholeMatch(of: #/(?:(?:https?:\/\/)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[\/:]([A-Za-z0-9]+)\/?(?:\?.*)?/#) else { return nil }
+        self.init(id: "spotify:\(match.1):\(match.2)", name: match.1 == "album" ? "Album" : "Playlist")
+    }
+
+    public var page: String { "https://open.spotify.com/" + id.split(separator: ":").dropFirst().joined(separator: "/") }
+}
+
 public struct Preferences: Codable, Equatable, Sendable {
     public var alerts = [5, 0]
     public var speaks = true
@@ -79,6 +97,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var focusMinutes = 60
     public var breakMinutes = 15
     public var deepGoal = 480
+    public var playlists: [Playlist] = []
+    public var playlist: String?
+    public var playsWithFocus = true
     public init() {}
 
     public init(from decoder: Decoder) throws {
@@ -90,7 +111,12 @@ public struct Preferences: Codable, Equatable, Sendable {
         focusMinutes = try box.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? focusMinutes
         breakMinutes = try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? breakMinutes
         deepGoal = try box.decodeIfPresent(Int.self, forKey: .deepGoal) ?? deepGoal
+        playlists = try box.decodeIfPresent([Playlist].self, forKey: .playlists) ?? playlists
+        playlist = try box.decodeIfPresent(String.self, forKey: .playlist)
+        playsWithFocus = try box.decodeIfPresent(Bool.self, forKey: .playsWithFocus) ?? playsWithFocus
     }
+
+    public var music: Playlist? { playlists.first { $0.id == playlist } ?? playlists.first }
 }
 
 public struct Slot: Equatable, Identifiable, Sendable {

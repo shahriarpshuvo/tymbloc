@@ -2,21 +2,22 @@
 
 A personal planner for macOS that lives in the menu bar. It shows the time block you are in, tells you out loud when the next one is close, and keeps your tasks inside the blocks where you will do them.
 
-![The calendar with a task open](docs/calendar.png)
+![The board with a task open](docs/board.png)
 
 ## What it does
 
-- **Menu bar:** the first word of the current block and the time left, such as `Deep, 42m`, or your focus timer. Click it to start the timer, see the tasks of this block, or add one.
+- **Menu bar:** the first word of the current block and the time left, such as `Deep, 42m`, or your focus timer. Click it for the focus timer, your music, and the tasks of this block.
+- **Board:** the main view, with Brain Dump, To Do, Doing, Done and Cancelled. Add tasks in any list, drag them between lists, and set their priority on the card. Each project has its own board and lists. Projects can have sub-projects.
 - **Calendar:** Day, 3 Days, Week and Month. Drag a block or its edges, and the blocks around it adjust so the day never has gaps or overlaps.
 - **Repeating:** a block or a task can happen once, every day, on chosen weekdays, every 2 weeks or monthly. An extra block takes its time from the blocks it lands on, and your routine returns on the other days.
-- **Boards:** one board for everything, and one for each project with its own lists. Projects can have sub-projects. Filter by tag and priority.
 - **Inbox:** dump thoughts in the sidebar and drag them onto a block, or let the assistant plan them.
 - **Journal:** one Bullet Journal page for each day. Type `/` or `[` to choose a task, reminder, event, note, voice note or file. Tasks become real tasks, events show on the calendar, and reminders are spoken at their time.
 - **Focus timer:** 1 hour of focus and a 15 minute break by default. Time is saved to the task and its project.
+- **Music:** paste your Spotify playlist links in Settings, and one plays while you focus and pauses on breaks. This needs the Spotify app, installed and signed in.
 - **Streak:** set a daily deep work target, 8 hours by default. Focus time inside a block counts by itself, and finishing all tasks of a block marks it done. Otherwise Tymbloc asks once when the block ends: Done, Partly or Missed. A day counts when its deep work reaches the target.
 - **Assistant:** type a list of thoughts and it plans them into your blocks. Works with Claude, OpenAI, or any service with an OpenAI-style API.
 
-![The board](docs/board.png)
+![The calendar](docs/calendar.png)
 
 ![Streak, heat map and time by project](docs/progress.png)
 
@@ -49,7 +50,7 @@ Add `#project`, `@tag`, a priority and a time to any task: `Fix the login page #
 
 ## The assistant
 
-Open Ask in the sidebar, choose Claude, OpenAI or another service, and paste an API key. The key is kept in your Keychain. Without one, each line you type becomes a task in Brain Dump.
+Open Assistant in the sidebar, choose Claude, OpenAI or another service, and paste an API key. The key is kept in your Keychain. Without one, each line you type becomes a task in Brain Dump.
 
 ## Use it from Claude Code
 
@@ -69,7 +70,7 @@ There is no account and no server. Your plan is in `~/Library/Application Suppor
 
 To sync your Macs, install Tymbloc on each one and sign in to the same Apple Account. Sync through iCloud Drive is on by default, and you can turn it off in Settings. Every Mac keeps its own file in iCloud Drive and merges the others about once a minute. Tasks, notes, recordings, files, projects, tags and days merge one by one, so work from two Macs is kept. If the same item was changed on both, the newer change wins. Your API key is not synced.
 
-Tymbloc goes online only to download the voice model once, and to reach your chosen AI service when you use the assistant.
+Tymbloc goes online only to download the voice model once, to look up the name of a playlist you add, and to reach your chosen AI service when you use the assistant.
 
 To see Google Calendar events beside your blocks, add your Google account in System Settings, Internet Accounts, and turn on "Show events from the Calendar app".
 

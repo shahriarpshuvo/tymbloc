@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var server: ToolServer?
     private let agenda = Agenda()
     private lazy var recorder = Recorder(store: store)
+    private lazy var music = Music(store: store)
     private var announcer: Announcer!
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMenu()
         Look.apply()
+        UserDefaults.standard.set(MainView.Tab.board.rawValue, forKey: "tab")
         let position = "NSStatusItem Preferred Position tymbloc"
         if UserDefaults.standard.object(forKey: position) == nil {
             UserDefaults.standard.set(200, forKey: position)
@@ -48,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         announcer = Announcer(store: store, voice: voice)
         announcer.onOpen = { [weak self] in self?.showPanel() }
 
-        let panel = NSHostingController(rootView: PanelView().environment(store).environment(\.actions, actions))
+        let panel = NSHostingController(rootView: PanelView().environment(store).environment(music).environment(\.actions, actions))
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         popover.behavior = .transient
@@ -78,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } onChange: { [weak self] in
             Task { @MainActor in self?.trackStatus() }
         }
+        music.follow()
     }
 
     private func renderStatus() {
@@ -191,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func inject(_ view: some View) -> some View {
-        view.environment(store).environment(voice).environment(assistant).environment(agenda).environment(recorder).environment(\.actions, actions)
+        view.environment(store).environment(voice).environment(assistant).environment(agenda).environment(recorder).environment(music).environment(\.actions, actions)
     }
 
     private func present(_ window: NSWindow) {

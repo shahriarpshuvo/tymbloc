@@ -178,9 +178,9 @@ private func expectWhole(_ plan: Plan, sourceLocation: SourceLocation = #_source
     plan.put(c, before: b, among: [b, c])
     #expect(plan.tasks(in: product.lists[0], of: product).map(\.title) == ["C", "B"])
     plan.deleteList("done", of: "product")
-    #expect(plan.project("product")?.lists.count == 4)
+    #expect(plan.project("product")?.lists.count == 5)
     plan.deleteList(review.id, of: "product")
-    #expect(plan.project("product")?.lists.count == 3)
+    #expect(plan.project("product")?.lists.count == 4)
     plan.deleteProject("product")
     #expect(plan.project(web)?.parent == nil)
 }

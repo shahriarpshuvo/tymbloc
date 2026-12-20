@@ -58,6 +58,10 @@ struct ProgressScreen: View {
             VStack(alignment: .leading, spacing: 28) {
                 Text("Progress").font(.title2.bold())
                 today(streak.current)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("This year").font(.headline)
+                    HeatMap(stats: stats)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Deep work each day").font(.headline)
@@ -71,10 +75,6 @@ struct ProgressScreen: View {
                     tile(days: streak.best, "Best streak", "trophy.fill")
                     tile(Wording.length(recent.reduce(0) { $0 + $1.deep }), "Deep work, \(range) days", "bolt.fill")
                     tile("\(recent.reduce(0) { $0 + $1.done })", "Tasks done, \(range) days", "checkmark.circle.fill")
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("This year").font(.headline)
-                    HeatMap(stats: stats)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Focus timer by project, \(range) days").font(.headline)
@@ -265,12 +265,13 @@ struct HeatMap: View {
         .adaptive(light: 0x8FA2F0, dark: 0x3E50A3), .adaptive(light: 0x5C76E6, dark: 0x6680EC),
         .adaptive(light: 0x2F48B8, dark: 0xA9B9FF),
     ]
-    private let cell: CGFloat = 13
-    private let gap: CGFloat = 3
+    private let count = 53
     private let labels: CGFloat = 34
+    private var gap: CGFloat { width < 700 ? 2 : 3 }
+    private var cell: CGFloat { max(3, (width - labels + gap) / CGFloat(count) - gap) }
+    private var corner: CGFloat { min(3, cell / 4) }
 
     var body: some View {
-        let count = min(53, max(8, Int((width - labels) / (cell + gap))))
         let start = store.today.week[0]
         let weeks = (0..<count).reversed().map { start.adding(-7 * $0).week }
         VStack(alignment: .leading, spacing: 6) {
@@ -279,6 +280,7 @@ struct HeatMap: View {
                     Color.clear.frame(width: labels - gap, height: 14)
                     ForEach(0..<7, id: \.self) { row in
                         Text(row % 2 == 1 ? weeks[0][row].noon.formatted(.dateTime.weekday(.abbreviated)) : " ")
+                            .fixedSize()
                             .frame(width: labels - gap, height: cell, alignment: .leading)
                     }
                 }
@@ -293,7 +295,7 @@ struct HeatMap: View {
                 Text(hovered.map(describe) ?? " ")
                 Spacer()
                 Text("Less")
-                ForEach(0..<5) { RoundedRectangle(cornerRadius: 3).fill(Self.shades[$0]).frame(width: cell, height: cell) }
+                ForEach(0..<5) { RoundedRectangle(cornerRadius: 3).fill(Self.shades[$0]).frame(width: 13, height: 13) }
                 Text("More")
             }
         }
@@ -308,12 +310,12 @@ struct HeatMap: View {
         if day > store.today {
             Color.clear.frame(width: cell, height: cell)
         } else {
-            RoundedRectangle(cornerRadius: 3)
+            RoundedRectangle(cornerRadius: corner)
                 .fill(Self.shades[(stats[day] ?? DayStat()).level(goal: store.plan.preferences.deepGoal)])
                 .frame(width: cell, height: cell)
                 .overlay {
                     if day == store.today || day == hovered {
-                        RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.6), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: corner).strokeBorder(Color.primary.opacity(0.6), lineWidth: 1)
                     }
                 }
                 .onHover { hovered = $0 ? day : hovered == day ? nil : hovered }

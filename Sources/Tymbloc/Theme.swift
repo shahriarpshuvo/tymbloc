@@ -220,12 +220,12 @@ struct Choices<Value: Hashable>: View {
             ForEach(options, id: \.value) { option in
                 let on = option.value == selection
                 Button { selection = option.value } label: {
-                    HStack(spacing: 5) {
-                        if let icon = option.icon { Image(systemName: icon).font(.system(size: 12, weight: .medium)) }
+                    HStack(spacing: fills ? 4 : 5) {
+                        if let icon = option.icon { Image(systemName: icon).font(.system(size: fills ? 11 : 12, weight: .medium)) }
                         if !option.label.isEmpty { Text(option.label).fontWeight(on ? .semibold : .regular) }
                     }
                     .lineLimit(1)
-                    .padding(.horizontal, fills ? 3 : 9)
+                    .padding(.horizontal, fills ? 1 : 9)
                     .frame(maxWidth: fills ? .infinity : nil, minHeight: 24)
                     .foregroundStyle(on ? .primary : .secondary)
                     .background(on ? Color.pill : .clear, in: .rect(cornerRadius: 6))

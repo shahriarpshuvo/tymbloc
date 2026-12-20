@@ -15,6 +15,7 @@ public struct BoardList: Codable, Equatable, Identifiable, Sendable {
         BoardList(id: "todo", name: "To Do", stage: .todo),
         BoardList(id: "doing", name: "Doing", stage: .doing),
         BoardList(id: "done", name: "Done", stage: .done),
+        BoardList(id: "cancelled", name: "Cancelled", stage: .cancelled),
     ]
 }
 
@@ -41,6 +42,7 @@ public struct Project: Codable, Equatable, Identifiable, Sendable {
         color = try box.decode(Int.self, forKey: .color)
         parent = try box.decodeIfPresent(String.self, forKey: .parent)
         lists = try box.decodeIfPresent([BoardList].self, forKey: .lists) ?? BoardList.usual
+        if !lists.contains(where: { $0.stage == .cancelled }) { lists += BoardList.usual.filter { $0.stage == .cancelled } }
         order = try box.decodeIfPresent(Double.self, forKey: .order) ?? 0
     }
 }
@@ -62,11 +64,12 @@ public enum Priority: String, Codable, CaseIterable, Sendable {
 }
 
 public enum Stage: String, Codable, CaseIterable, Sendable {
-    case todo, doing, done
+    case todo, doing, done, cancelled
+    public var isOpen: Bool { self == .todo || self == .doing }
 }
 
 public enum Column: String, CaseIterable, Sendable {
-    case brainDump, planned, doing, done
+    case brainDump, planned, doing, done, cancelled
 }
 
 public struct Entry: Codable, Equatable, Identifiable, Sendable {
@@ -177,6 +180,7 @@ public struct Todo: Codable, Equatable, Identifiable, Sendable {
     public var column: Column {
         switch stage {
         case .done: .done
+        case .cancelled: .cancelled
         case .doing: .doing
         case .todo: day == nil ? .brainDump : .planned
         }
@@ -262,7 +266,7 @@ extension Plan {
 
     public func tasks(in column: Column, today: Day) -> [Todo] {
         let found = tasks.filter { $0.column == column }
-        guard column == .done else { return found.sorted { $0.order < $1.order } }
+        guard column == .done || column == .cancelled else { return found.sorted { $0.order < $1.order } }
         let oldest = today.adding(-7).date(minute: 0)
         return found.filter { ($0.doneAt ?? $0.created) > oldest }.sorted { ($0.doneAt ?? $0.created) > ($1.doneAt ?? $1.created) }
     }
@@ -336,7 +340,7 @@ extension Plan {
         switch list.stage {
         case .todo: setStage(.todo, id, now: now)
         case .doing: move(id, to: .doing, today: today, now: now)
-        case .done: setStage(.done, id, now: now)
+        case .done, .cancelled: setStage(list.stage, id, now: now)
         }
     }
 
@@ -410,8 +414,8 @@ extension Plan {
     public mutating func setStage(_ stage: Stage, _ id: String, now: Date) {
         guard let i = tasks.firstIndex(where: { $0.id == id }), tasks[i].stage != stage else { return }
         tasks[i].stage = stage
-        tasks[i].doneAt = stage == .done ? now : nil
-        if stage == .done, timer?.task == id, timer?.isBreak == false { stopFocus(now: now) }
+        tasks[i].doneAt = stage.isOpen ? nil : now
+        if !stage.isOpen, timer?.task == id, timer?.isBreak == false { stopFocus(now: now) }
     }
 
     public mutating func move(_ id: String, to column: Column, today: Day, now: Date) {
@@ -428,18 +432,20 @@ extension Plan {
             if task.day == nil || task.day! < today.key { place(id, on: today, now: now) }
         case .done:
             setStage(.done, id, now: now)
+        case .cancelled:
+            setStage(.cancelled, id, now: now)
         }
     }
 
     public mutating func rehomeTasks(today: Day, now: Date) {
-        for task in tasks where task.stage != .done {
+        for task in tasks where task.stage.isOpen {
             guard let day = task.day.flatMap(Day.init(key:)), day >= today, let block = task.block, slot(on: day, block) == nil else { continue }
             place(task.id, on: day, now: now)
         }
     }
 
     public mutating func startDay(_ today: Day, now: Date) {
-        for task in tasks where task.stage != .done && (task.day.map { $0 < today.key } ?? false) {
+        for task in tasks where task.stage.isOpen && (task.day.map { $0 < today.key } ?? false) {
             let touched = secondsSpent(on: task.id) > 0 || task.log.contains { $0.done }
             if task.series != nil, !touched {
                 tasks.removeAll { $0.id == task.id }
@@ -513,7 +519,7 @@ extension Plan {
     public mutating func deleteSeries(_ id: String?, keeping: String? = nil) {
         guard let id else { return }
         series.removeAll { $0.id == id }
-        tasks.removeAll { $0.series == id && $0.stage != .done && $0.id != keeping }
+        tasks.removeAll { $0.series == id && $0.stage.isOpen && $0.id != keeping }
         for i in tasks.indices where tasks[i].series == id { tasks[i].series = nil }
     }
 
@@ -587,13 +593,13 @@ extension Plan {
 
     public func summary(_ slot: Slot) -> String {
         let today = logicalDay(Date())
-        let open = tasks(on: slot.day, block: slot.block.id).map(\.title) + coming(on: slot.day, block: slot.block.id, today: today).map(\.task.title)
+        let open = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .cancelled }.map(\.title) + coming(on: slot.day, block: slot.block.id, today: today).map(\.task.title)
         if !open.isEmpty { return open.joined(separator: ", ") }
         return [project(slot.block.project)?.name, slot.block.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     public func speech(_ slot: Slot, minutes: Int) -> String {
-        let open = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .done }.map(\.title)
+        let open = tasks(on: slot.day, block: slot.block.id).filter(\.stage.isOpen).map(\.title)
         let name = slot.block.kind.isWork ? project(slot.block.project)?.name : nil
         return Wording.speech(slot.block, minutes: minutes, extra: open.isEmpty ? name : open.joined(separator: ", "))
     }

@@ -25,20 +25,20 @@ struct AddTaskField: View {
 }
 
 struct CheckButton: View {
-    let done: Bool
+    let stage: Stage
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? Color.deepText : .secondary)
+            Image(systemName: stage.symbol)
+                .foregroundStyle(stage == .done ? Color.deepText : .secondary)
                 .font(.system(size: 15))
                 .frame(width: 20, height: 20)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(done ? "Mark \(title) as not done" : "Mark \(title) as done")
+        .accessibilityLabel(stage.isOpen ? "Mark \(title) as done" : "Reopen \(title)")
     }
 }
 
@@ -60,16 +60,16 @@ struct TaskRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
-            CheckButton(done: task.stage == .done, title: task.title) { store.toggleDone(task) }
+            CheckButton(stage: task.stage, title: task.title) { store.toggleDone(task) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    if let priority = task.priority, task.stage != .done {
+                    if let priority = task.priority, task.stage.isOpen {
                         Image(systemName: "flag.fill").font(.caption2).foregroundStyle(priority.tint)
                             .help("\(priority.title) priority").accessibilityLabel("\(priority.title) priority")
                     }
                     Text(task.title)
-                    .strikethrough(task.stage == .done)
-                    .foregroundStyle(task.stage == .done ? .secondary : .primary)
+                    .strikethrough(!task.stage.isOpen)
+                    .foregroundStyle(task.stage.isOpen ? .primary : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 if hasDetails { details }
@@ -78,14 +78,15 @@ struct TaskRow: View {
             }
             .padding(.top, 2)
             Spacer(minLength: 4)
-            if task.stage != .done, hovering || isFocused {
-                Button { isFocused ? store.controlFocus { $0.stopFocus(now: $1) } : store.startFocus(task.id) } label: {
-                    Image(systemName: isFocused ? "stop.fill" : "play.fill").frame(width: 20, height: 20).contentShape(.rect)
+            if isFocused { focusButton }
+        }
+        .overlay(alignment: .topTrailing) {
+            if task.stage.isOpen, hovering, !isFocused {
+                HStack(spacing: 0) {
+                    if opens { priorityMenu }
+                    focusButton
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.deepText)
-                .help(isFocused ? "Stop focus" : "Start focus")
-                .accessibilityLabel(isFocused ? "Stop focus" : "Start focus on \(task.title)")
+                .background(Color.card, in: .rect(cornerRadius: 6))
             }
         }
         .contentShape(.rect)
@@ -97,11 +98,45 @@ struct TaskRow: View {
             ForEach(Column.allCases.filter { $0 != task.column }, id: \.self) { column in
                 Button("Move to \(column.title)") { store.move(task.id, to: column) }
             }
+            Menu("Priority") { priorityOptions }
             Divider()
             Button("Delete", role: .destructive) { store.deleteTask(task.id) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open") { store.openTask = task.id }
+    }
+
+    private var focusButton: some View {
+        Button { isFocused ? store.controlFocus { $0.stopFocus(now: $1) } : store.startFocus(task.id) } label: {
+            Image(systemName: isFocused ? "stop.fill" : "play.fill").frame(width: 22, height: 20).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.deepText)
+        .help(isFocused ? "Stop focus" : "Start focus")
+        .accessibilityLabel(isFocused ? "Stop focus" : "Start focus on \(task.title)")
+    }
+
+    private var priorityMenu: some View {
+        Menu { priorityOptions } label: { Image(systemName: "flag") }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 22, height: 20)
+            .help("Priority")
+            .accessibilityLabel("Priority of \(task.title)")
+    }
+
+    private var priorityOptions: some View {
+        Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
+            store.edit("Change Priority") { plan in
+                guard let i = plan.tasks.firstIndex(where: { $0.id == task.id }) else { return }
+                plan.tasks[i].priority = level
+            }
+        })) {
+            ForEach(Priority.allCases, id: \.self) { Text($0.title).tag(Priority?.some($0)) }
+            Text("None").tag(Priority?.none)
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 
     private var hasDetails: Bool {
@@ -124,7 +159,7 @@ struct TaskRow: View {
     }
 
     private var details: some View {
-        HStack(spacing: 8) {
+        Flow(spacing: 8, lineSpacing: 2) {
             if let project = store.plan.project(task.project) {
                 HStack(spacing: 4) {
                     Circle().fill(project.tint).frame(width: 7, height: 7)
@@ -149,9 +184,10 @@ extension Column {
     var title: String {
         switch self {
         case .brainDump: "Brain Dump"
-        case .planned: "Planned"
+        case .planned: "To Do"
         case .doing: "Doing"
         case .done: "Done"
+        case .cancelled: "Cancelled"
         }
     }
 }
@@ -206,7 +242,7 @@ struct TaskInspector: View {
                     }
                     .buttonStyle(.borderless)
                 } else {
-                    Text(task.column.title).foregroundStyle(.secondary)
+                    Text("Task").foregroundStyle(.secondary)
                 }
                 Spacer()
                 CloseButton { store.openTask = nil; store.selection = nil }
@@ -219,7 +255,7 @@ struct TaskInspector: View {
             Rectangle().fill(Color.line).frame(height: 1)
             HStack {
                 Button { store.toggleDone(task) } label: {
-                    Label(task.stage == .done ? "Reopen" : "Complete", systemImage: task.stage == .done ? "arrow.uturn.backward" : "checkmark")
+                    Label(task.stage.isOpen ? "Complete" : "Reopen", systemImage: task.stage.isOpen ? "checkmark" : "arrow.uturn.backward")
                 }
                 .buttonStyle(SoftButtonStyle())
                 Spacer()
@@ -248,6 +284,9 @@ struct TaskInspector: View {
             .textFieldStyle(.plain)
             .font(.title2.bold())
         Form {
+            Picker("Status", selection: Binding(get: { task.column }, set: { store.move(task.id, to: $0) })) {
+                ForEach(Column.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
             ProjectPicker(selection: bind(\.project))
             Picker("Day", selection: Binding(get: { task.day ?? "" }, set: { key in
                 store.edit("Plan Task") { $0.place(task.id, on: Day(key: key), now: Date()) }
@@ -290,7 +329,7 @@ struct TaskInspector: View {
         }
         if store.plan.timer?.task == task.id {
             FocusCard().padding(12).background(Color.field, in: .rect(cornerRadius: 10))
-        } else if task.stage != .done {
+        } else if task.stage.isOpen {
             Button { store.startFocus(task.id) } label: {
                 Label("Focus for \(Wording.length(store.plan.preferences.focusMinutes))", systemImage: "timer")
             }
@@ -328,14 +367,20 @@ struct CloseButton: View {
 
 struct Flow: Layout {
     var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    private func fit(_ view: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let size = view.sizeThatFits(.unspecified)
+        return size.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : size
+    }
 
     private func place(_ width: CGFloat, _ views: Subviews) -> (points: [CGPoint], size: CGSize) {
         var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
         for view in views {
-            let size = view.sizeThatFits(.unspecified)
+            let size = fit(view, width)
             if x > 0, x + size.width > width {
                 x = 0
-                y += row + spacing
+                y += row + lineSpacing
                 row = 0
             }
             points.append(CGPoint(x: x, y: y))
@@ -352,7 +397,7 @@ struct Flow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (view, point) in zip(subviews, place(bounds.width, subviews).points) {
-            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: ProposedViewSize(fit(view, bounds.width)))
         }
     }
 }

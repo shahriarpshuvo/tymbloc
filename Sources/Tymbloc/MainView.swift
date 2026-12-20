@@ -3,7 +3,7 @@ import TymblocCore
 
 struct MainView: View {
     enum Tab: String, CaseIterable {
-        case calendar = "Calendar", board = "Board", progress = "Progress"
+        case board = "Board", calendar = "Calendar", progress = "Progress"
         var icon: String {
             switch self {
             case .calendar: "calendar"
@@ -14,12 +14,13 @@ struct MainView: View {
     }
 
     @Environment(Store.self) private var store
-    @AppStorage("tab") private var savedTab = Tab.calendar.rawValue
+    @AppStorage("tab") private var savedTab = Tab.board.rawValue
     @AppStorage("showsSidebar") private var showsSidebar = true
+    @AppStorage("sidebarTab") private var sidebarTab = Sidebar.Tab.inbox.rawValue
     @AppStorage("sidebarWidth") private var sidebarWidth = 270.0
     @AppStorage("inspectorWidth") private var inspectorWidth = 300.0
 
-    private var tab: Tab { Tab(rawValue: savedTab) ?? .calendar }
+    private var tab: Tab { Tab(rawValue: savedTab) ?? .board }
 
     private var hasInspector: Bool {
         store.plan.task(store.openTask) != nil || (tab == .calendar && store.selectedSlot != nil)
@@ -40,7 +41,7 @@ struct MainView: View {
                     Group {
                         switch tab {
                         case .calendar: CalendarView()
-                        case .board: BoardView()
+                        case .board: BoardView(hidesInbox: sidebar && sidebarTab == Sidebar.Tab.inbox.rawValue)
                         case .progress: ProgressScreen()
                         }
                     }
@@ -115,12 +116,16 @@ struct AddPopover: View {
 struct Sidebar: View {
     enum Tab: String { case inbox, journal, assistant }
     @AppStorage("sidebarTab") private var tab = Tab.inbox.rawValue
+    @AppStorage("sidebarWidth") private var width = 270.0
 
     var body: some View {
+        let options: [(value: String, label: String, icon: String?)] = [
+            (Tab.inbox.rawValue, "Inbox", "tray"), (Tab.journal.rawValue, "Journal", "book"), (Tab.assistant.rawValue, "Assistant", "sparkles"),
+        ]
         VStack(spacing: 0) {
-            Choices(options: [(Tab.inbox.rawValue, "Inbox", "tray"), (Tab.journal.rawValue, "Journal", "book"), (Tab.assistant.rawValue, "Ask", "sparkles")],
-                    selection: $tab, fills: true)
-                .padding(10)
+            Choices(options: width < 264 ? options.map { ($0.value, $0.label, nil) } : options, selection: $tab, fills: true)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 10)
             switch Tab(rawValue: tab) ?? .inbox {
             case .inbox: Inbox()
             case .journal: JournalView()

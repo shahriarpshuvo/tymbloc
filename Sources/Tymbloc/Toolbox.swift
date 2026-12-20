@@ -452,8 +452,9 @@ final class Toolbox {
                 }
                 return old.first { $0.name.lowercased() == name.lowercased() && $0.stage == stage } ?? BoardList(name: name, stage: stage)
             }
-            guard Set(new.map(\.stage)).count == Stage.allCases.count else { throw ToolProblem("The board needs at least one todo, one doing and one done list.") }
-            plan.projects[i].lists = new
+            let kept = new.contains { $0.stage == .cancelled } ? new : new + BoardList.usual.filter { $0.stage == .cancelled }
+            guard Set(kept.map(\.stage)).count == Stage.allCases.count else { throw ToolProblem("The board needs at least one todo, one doing and one done list.") }
+            plan.projects[i].lists = kept
         }
         store.change { $0 = plan }
         let project = plan.projects[i]

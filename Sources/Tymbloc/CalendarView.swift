@@ -118,7 +118,7 @@ struct CalendarView: View {
         guard span == .day else { return nil }
         if store.plan.isOff(store.focus) { return "Day off, no reminders" }
         let work = store.plan.slots(on: store.focus).filter { $0.block.kind.isWork }.reduce(0) { $0 + $1.end - $1.start }
-        let tasks = store.plan.tasks.filter { $0.day == store.focus.key }
+        let tasks = store.plan.tasks.filter { $0.day == store.focus.key && $0.stage != .cancelled }
         let done = tasks.filter { $0.stage == .done }.count
         return tasks.isEmpty ? "\(Wording.length(work)) of work blocks" : "\(Wording.length(work)) of work blocks, \(done) of \(tasks.count) tasks done"
     }
@@ -265,7 +265,7 @@ private struct MonthCell: View {
         let extras = store.plan.extras.filter { extra in store.plan.blocks(on: day).contains { $0.id == extra.id } }
             .map { ($0.id, "\(Wording.clock($0.block.start).replacingOccurrences(of: ":00", with: "")) \(Wording.name($0.block))", store.tint($0.block), false) }
         let tasks = store.plan.tasks.filter { $0.day == day.key || ($0.day == nil && $0.doneAt.map(store.plan.logicalDay) == day) }
-            .map { ($0.id, $0.title, store.plan.project($0.project)?.tint ?? .secondary, $0.stage == .done) }
+            .map { ($0.id, $0.title, store.plan.project($0.project)?.tint ?? .secondary, !$0.stage.isOpen) }
         let coming = day > store.today
             ? store.plan.series.filter { $0.rule.matches(day) && $0.last ?? "" < day.key }
                 .map { ($0.id, $0.task.title, store.plan.project($0.task.project)?.tint ?? .secondary, false) } : []
@@ -487,11 +487,11 @@ private struct BlockView: View {
                     ForEach(tasks.prefix(shown)) { task in
                         HStack(spacing: 6) {
                             Button { store.toggleDone(task) } label: {
-                                Image(systemName: task.stage == .done ? "checkmark.circle.fill" : "circle").font(.system(size: 12)).frame(width: 15, height: 16).contentShape(.rect)
+                                Image(systemName: task.stage.symbol).font(.system(size: 12)).frame(width: 15, height: 16).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(task.stage == .done ? "Mark \(task.title) as not done" : "Mark \(task.title) as done")
-                            Text(task.title).strikethrough(task.stage == .done).opacity(task.stage == .done ? 0.65 : 1)
+                            .accessibilityLabel(task.stage.isOpen ? "Mark \(task.title) as done" : "Reopen \(task.title)")
+                            Text(task.title).strikethrough(!task.stage.isOpen).opacity(task.stage.isOpen ? 1 : 0.65)
                         }
                         .font(.callout)
                         .lineLimit(1)

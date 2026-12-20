@@ -35,6 +35,7 @@ final class Store {
     @ObservationIgnored private var dragBase: Plan?
     @ObservationIgnored private var saved: Plan
     @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private(set) var syncedTimer: FocusTimer?
 
     init() {
         folder = ProcessInfo.processInfo.environment["TYMBLOC_DATA"].map { URL(fileURLWithPath: $0) }
@@ -121,8 +122,8 @@ final class Store {
     }
 
     func toggleDone(_ task: Todo) {
-        edit(task.stage == .done ? "Reopen Task" : "Complete Task") {
-            $0.setStage(task.stage == .done ? .todo : .done, task.id, now: Date())
+        edit(task.stage.isOpen ? "Complete Task" : "Reopen Task") {
+            $0.setStage(task.stage.isOpen ? .done : .todo, task.id, now: Date())
         }
     }
 
@@ -383,6 +384,7 @@ final class Store {
             if pendingSave != nil { saveNow() }
             let merged = others.reduce(plan) { $0.merged(with: $1) }
             if merged != plan {
+                if merged.timer != plan.timer { syncedTimer = merged.timer }
                 plan = merged
                 saved = merged
                 undo.removeAllActions()

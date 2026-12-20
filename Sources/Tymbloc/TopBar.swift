@@ -41,7 +41,7 @@ final class TopBar: NSObject, NSToolbarDelegate {
 }
 
 private struct TopLeft: View {
-    @AppStorage("tab") private var savedTab = MainView.Tab.calendar.rawValue
+    @AppStorage("tab") private var savedTab = MainView.Tab.board.rawValue
     @AppStorage("showsSidebar") private var showsSidebar = true
 
     var body: some View {
@@ -57,20 +57,15 @@ private struct TopLeft: View {
 
 private struct TopRight: View {
     @Environment(Store.self) private var store
-    @Environment(\.actions) private var actions
 
     var body: some View {
         HStack(spacing: 8) {
-            FocusButton()
             StreakBadge().padding(.horizontal, 6)
+            FocusButton()
             Button { store.adding = store.adding == nil ? .task : nil } label: { Label("New", systemImage: "plus") }
                 .buttonStyle(StrongButtonStyle())
                 .help("Add a task, a block or a journal note")
                 .popover(isPresented: Binding(get: { store.adding != nil }, set: { if !$0 { store.adding = nil } }), arrowEdge: .bottom) { AddPopover() }
-            Button { actions.openSettings() } label: { Image(systemName: "gearshape") }
-                .buttonStyle(IconButtonStyle())
-                .help("Settings")
-                .accessibilityLabel("Settings")
         }
     }
 }

@@ -35,7 +35,7 @@ extension Plan {
     public func status(_ slot: Slot) -> Status? {
         if let check = days[slot.day.key]?.checks[slot.block.id] { return check.status }
         let length = slot.end - slot.start, focus = focused(in: slot)
-        let own = tasks(on: slot.day, block: slot.block.id)
+        let own = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .cancelled }
         if focus * 4 >= length * 3 || (!own.isEmpty && own.allSatisfy { $0.stage == .done }) { return .done }
         return focus > 0 ? .partly : nil
     }
@@ -43,7 +43,7 @@ extension Plan {
     public func worked(_ slot: Slot, _ list: [Session]? = nil) -> Int {
         let focus = focused(in: slot, list)
         if let check = days[slot.day.key]?.checks[slot.block.id] { return max(focus, check.minutes) }
-        let own = tasks(on: slot.day, block: slot.block.id)
+        let own = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .cancelled }
         return !own.isEmpty && own.allSatisfy { $0.stage == .done } ? slot.end - slot.start : focus
     }
 
@@ -85,7 +85,7 @@ extension Plan {
     public func stats() -> [Day: DayStat] {
         let own = Dictionary(grouping: sessions) { logicalDay($0.start) }
         var finished: [Day: Int] = [:]
-        for task in tasks { if let date = task.doneAt { finished[logicalDay(date), default: 0] += 1 } }
+        for task in tasks where task.stage == .done { if let date = task.doneAt { finished[logicalDay(date), default: 0] += 1 } }
         var active = Set(own.keys).union(finished.keys)
         active.formUnion(days.filter { !$0.value.checks.isEmpty }.keys.compactMap(Day.init(key:)))
         active.formUnion(tasks.filter { $0.stage == .done }.compactMap { $0.day.flatMap(Day.init(key:)) })
