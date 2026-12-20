@@ -3,33 +3,58 @@ import SwiftUI
 import TymblocCore
 
 struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Text("General") }
-            ProjectSettings().tabItem { Text("Projects") }
-            AssistantSettings().tabItem { Text("Assistant") }
+    private enum Page: String, CaseIterable {
+        case general = "General", projects = "Projects", assistant = "Assistant"
+        var icon: String {
+            switch self {
+            case .general: "gearshape"
+            case .projects: "folder"
+            case .assistant: "sparkles"
+            }
         }
-        .padding(.top, 12)
+    }
+
+    @AppStorage("settingsPage") private var page = Page.general.rawValue
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Choices(options: Page.allCases.map { ($0.rawValue, $0.rawValue, $0.icon) }, selection: $page).fixedSize().padding(12)
+            switch Page(rawValue: page) ?? .general {
+            case .general: GeneralSettings()
+            case .projects: ProjectSettings()
+            case .assistant: AssistantSettings()
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
 private struct ProjectSettings: View {
     @Environment(Store.self) private var store
     @State private var name = ""
+    @State private var tagName = ""
 
     var body: some View {
         Form {
-            Section {
-                ForEach(store.plan.projects) { project in
+            Section("Projects") {
+                ForEach(store.plan.projectTree, id: \.project.id) { item in
+                    let project = item.project
                     HStack(spacing: 10) {
-                        Picker("Colour", selection: bind(project, \.color)) {
-                            ForEach(0..<8, id: \.self) { i in
-                                Label { Text(Project.colorNames[i]) } icon: { Project.swatch(i) }.tag(i)
-                            }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
+                        if item.depth > 0 { Color.clear.frame(width: CGFloat(item.depth) * 14, height: 1) }
+                        ColorDot(color: bind(project, \.color), name: project.name)
                         TextField("Name", text: bind(project, \.name)).labelsHidden()
+                        Menu {
+                            Button("No parent") { store.change { $0.setParent(nil, of: project.id) } }
+                            Divider()
+                            ForEach(store.plan.projects.filter { !store.plan.family(of: project.id).contains($0.id) }) { other in
+                                Button(other.name) { store.change { $0.setParent(other.id, of: project.id) } }
+                            }
+                        } label: {
+                            Text(store.plan.project(project.parent).map { "In \($0.name)" } ?? "Put inside")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .foregroundStyle(.secondary)
                         Button { store.change { $0.deleteProject(project.id) } } label: {
                             Image(systemName: "minus.circle").frame(width: 22, height: 22)
                         }
@@ -43,6 +68,21 @@ private struct ProjectSettings: View {
                     Button("Add", action: add).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            Section("Tags") {
+                ForEach(store.plan.tags) { tag in
+                    HStack(spacing: 10) {
+                        ColorDot(color: bind(tag, \.color), name: tag.name)
+                        TextField("Name", text: bind(tag, \.name)).labelsHidden()
+                        Button { store.change { $0.deleteTag(tag.id) } } label: { Image(systemName: "minus.circle").frame(width: 22, height: 22) }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Delete \(tag.name)")
+                    }
+                }
+                HStack {
+                    TextField("New tag", text: $tagName, prompt: Text("New tag")).labelsHidden().onSubmit(addTag)
+                    Button("Add", action: addTag).disabled(tagName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -50,6 +90,20 @@ private struct ProjectSettings: View {
     private func add() {
         store.change { _ = $0.projectID(named: name) }
         name = ""
+    }
+
+    private func addTag() {
+        store.change { _ = $0.tagID(named: tagName) }
+        tagName = ""
+    }
+
+    private func bind<T>(_ tag: Tag, _ path: WritableKeyPath<Tag, T>) -> Binding<T> {
+        Binding(get: { (store.plan.tags.first { $0.id == tag.id } ?? tag)[keyPath: path] }, set: { value in
+            store.change {
+                guard let i = $0.tags.firstIndex(where: { $0.id == tag.id }) else { return }
+                $0.tags[i][keyPath: path] = value
+            }
+        })
     }
 
     private func bind<T>(_ project: Project, _ path: WritableKeyPath<Project, T>) -> Binding<T> {
@@ -66,7 +120,6 @@ private struct AssistantSettings: View {
     @Environment(Assistant.self) private var assistant
     @State private var key = ""
     @State private var problem: String?
-    @State private var isImporting = false
     @State private var copied = false
 
     private var command: String {
@@ -74,33 +127,42 @@ private struct AssistantSettings: View {
     }
 
     var body: some View {
-        Form {
-            Section("Claude API key") {
+        @Bindable var assistant = assistant
+        return Form {
+            Section("AI service") {
+                Picker("Service", selection: Binding(get: { assistant.provider }, set: { assistant.choose($0); key = ""; problem = nil })) {
+                    ForEach(Provider.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                if assistant.provider == .other {
+                    TextField("Address", text: $assistant.address, prompt: Text("https://openrouter.ai/api/v1"))
+                    Text("Any service that works like the OpenAI chat API, for example OpenRouter, Groq, or Ollama on this Mac.").foregroundStyle(.secondary)
+                }
                 if assistant.hasKey {
                     HStack {
-                        Label("Key saved in your Keychain", systemImage: "checkmark.circle")
+                        Label("Key saved in your Keychain", systemImage: "checkmark.circle.fill")
                         Spacer()
                         Button("Remove") { _ = assistant.setKey(nil) }
                     }
                 } else {
-                    SecureField("Key", text: $key, prompt: Text("sk-ant-...")).onSubmit(save)
                     HStack {
+                        SecureField("API key", text: $key, prompt: Text(assistant.provider == .other ? "Leave empty if not needed" : "Paste your key")).onSubmit(save)
                         Button("Save", action: save).disabled(key.isEmpty)
-                        Button("Import ANTHROPIC_API_KEY") {
-                            isImporting = true
-                            Task {
-                                problem = await assistant.importKey()
-                                isImporting = false
-                            }
-                        }
-                        .help("Reads the variable from your shell")
-                        .disabled(isImporting)
-                        if isImporting { ProgressView().controlSize(.small) }
                     }
                 }
                 if let problem { Text(problem).foregroundStyle(.red) }
-                Text("What you type to the assistant, and the day it plans, are sent to Claude and billed to your key.")
-                    .foregroundStyle(.secondary)
+                HStack {
+                    TextField("Model", text: Binding(get: { assistant.model }, set: assistant.choose(model:)), prompt: Text("Choose a model"))
+                    if assistant.isLoadingModels {
+                        ProgressView().controlSize(.small)
+                    } else if assistant.models.isEmpty {
+                        Button("Get List") { Task { await assistant.loadModels() } }
+                            .disabled(!assistant.hasKey && assistant.provider != .other)
+                    } else {
+                        Menu("Choose") { ForEach(assistant.models, id: \.self) { id in Button(id) { assistant.choose(model: id) } } }.fixedSize()
+                    }
+                }
+                if let problem = assistant.modelProblem { Text(problem).foregroundStyle(.red) }
+                Text("What you type to the assistant, and the day it plans, are sent to this service and billed to your key.").foregroundStyle(.secondary)
             }
             Section("Claude Code") {
                 Text("Run this once in Terminal. Then you can ask Claude Code to add tasks and plan your day.")
@@ -126,6 +188,7 @@ private struct GeneralSettings: View {
     @Environment(Agenda.self) private var agenda
     @Environment(Store.self) private var store
     @Environment(Voice.self) private var voice
+    @AppStorage("look") private var look = Look.system.rawValue
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -141,6 +204,11 @@ private struct GeneralSettings: View {
     var body: some View {
         let alerts = store.plan.preferences.alerts
         Form {
+            Section("Look") {
+                Picker("Appearance", selection: $look) { ForEach(Look.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) } }
+                    .pickerStyle(.segmented)
+                    .onChange(of: look) { Look.apply() }
+            }
             Section("Alerts for every block") {
                 ForEach(alerts, id: \.self) { value in
                     HStack {
@@ -188,13 +256,19 @@ private struct GeneralSettings: View {
                 .disabled(!store.plan.preferences.speaks)
                 voiceStatus
             }
+            Section("Streak") {
+                Picker("Deep work target for a day", selection: bind(\.deepGoal)) {
+                    ForEach(Array(stride(from: 60, through: 720, by: 60)), id: \.self) { Text(Wording.length($0)).tag($0) }
+                }
+                Text("A day counts for your streak when its deep work reaches this target. Days you turn off are skipped.").foregroundStyle(.secondary)
+            }
             Section("Focus timer") {
                 Picker("Focus", selection: bind(\.focusMinutes)) {
-                    ForEach([15, 20, 25, 30, 45, 50, 60, 90], id: \.self) { Text(Wording.length($0)).tag($0) }
+                    ForEach([15, 25, 30, 45, 50, 60, 75, 90, 120], id: \.self) { Text(Wording.length($0)).tag($0) }
                 }
                 Picker("Break", selection: bind(\.breakMinutes)) {
                     Text("None").tag(0)
-                    ForEach([5, 10, 15, 20], id: \.self) { Text(Wording.length($0)).tag($0) }
+                    ForEach([5, 10, 15, 20, 30], id: \.self) { Text(Wording.length($0)).tag($0) }
                 }
             }
             Section {
@@ -210,16 +284,13 @@ private struct GeneralSettings: View {
                 } else if agenda.isOn {
                     Text("For Google Calendar, add your Google account in System Settings, Internet Accounts.").foregroundStyle(.secondary)
                 }
-                Toggle("Keep a copy in iCloud Drive", isOn: Binding(get: { store.usesCloud }, set: store.setCloud))
+                Toggle("Sync my Macs with iCloud Drive", isOn: Binding(get: { store.usesCloud }, set: store.setCloud))
                     .disabled(!FileManager.default.fileExists(atPath: Store.cloudDrive.path))
-                    .help("Syncs your plan with Tymbloc on your other Macs")
-                    .confirmationDialog("iCloud Drive already has a Tymbloc plan", isPresented: Bindable(store).asksWhichPlan) {
-                        Button("Keep This Mac's Plan") { store.useCloud(keepingThisMac: true) }
-                        Button("Use the iCloud Plan", role: .destructive) { store.useCloud(keepingThisMac: false) }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("The one you choose replaces the other.")
-                    }
+                    .help("Turn this on in Tymbloc on each Mac that uses the same Apple Account")
+                if store.usesCloud, store.cloudError == nil {
+                    Text(store.lastSync.map { "Last synced at \($0.formatted(date: .omitted, time: .shortened)). Changes reach your other Macs in about a minute." } ?? "Syncing")
+                        .foregroundStyle(.secondary)
+                }
                 if let error = store.cloudError { Text("iCloud is not syncing. \(error)").foregroundStyle(.red) }
                 Toggle("Open Tymbloc at login", isOn: Binding(get: { opensAtLogin }, set: setLogin))
                 if let loginError { Text(loginError).foregroundStyle(.red) }

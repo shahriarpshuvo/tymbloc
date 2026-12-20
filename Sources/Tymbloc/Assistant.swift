@@ -3,27 +3,52 @@ import Observation
 import Security
 import TymblocCore
 
-enum KeyStore {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "dev.shuvo.tymbloc", kSecAttrAccount: "claude-api-key",
-    ]
+enum Provider: String, CaseIterable, Codable {
+    case claude, openai, other
 
-    static func read() -> String? {
+    var title: String {
+        switch self {
+        case .claude: "Claude"
+        case .openai: "OpenAI"
+        case .other: "Other"
+        }
+    }
+
+    var address: String {
+        switch self {
+        case .claude: "https://api.anthropic.com/v1"
+        case .openai: "https://api.openai.com/v1"
+        case .other: UserDefaults.standard.string(forKey: "otherAddress") ?? ""
+        }
+    }
+
+    var usualModel: String { self == .claude ? "claude-opus-5-5" : "" }
+    var account: String { self == .claude ? "claude-api-key" : "\(rawValue)-api-key" }
+}
+
+enum KeyStore {
+    private static func query(_ account: String) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "dev.shuvo.tymbloc", kSecAttrAccount: account]
+    }
+
+    static func read(_ account: String) -> String? {
         var item: CFTypeRef?
-        let all = query.merging([kSecReturnData: true]) { $1 }
+        let all = query(account).merging([kSecReturnData: true]) { $1 }
         guard SecItemCopyMatching(all as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func write(_ key: String?) -> Bool {
-        SecItemDelete(query as CFDictionary)
+    static func write(_ key: String?, _ account: String) -> Bool {
+        SecItemDelete(query(account) as CFDictionary)
         guard let key else { return true }
-        return SecItemAdd(query.merging([kSecValueData: Data(key.utf8)]) { $1 } as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(query(account).merging([kSecValueData: Data(key.utf8)]) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 }
 
 @MainActor @Observable
 final class Assistant {
+    typealias Object = [String: Any]
+
     struct Entry: Identifiable {
         enum Role { case user, assistant, action, problem }
         let id = UUID()
@@ -33,18 +58,33 @@ final class Assistant {
 
     private(set) var entries: [Entry] = []
     private(set) var isWorking = false
-    private(set) var hasKey: Bool
+    private(set) var provider: Provider
+    private(set) var model: String
+    private(set) var models: [String] = []
+    private(set) var isLoadingModels = false
+    private(set) var modelProblem: String?
+    private(set) var hasKey = false
+    var address: String {
+        didSet {
+            UserDefaults.standard.set(address, forKey: "otherAddress")
+            clear()
+        }
+    }
 
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let toolbox: Toolbox
-    @ObservationIgnored private var history: [[String: Any]] = []
+    @ObservationIgnored private var history: [Object] = []
     @ObservationIgnored private var key: String?
     @ObservationIgnored private var work: Task<Void, Never>?
+
+    var isReady: Bool { !model.isEmpty && (hasKey || provider == .other) && !provider.address.isEmpty }
 
     private static let instructions = """
     You are the assistant inside Tymbloc, a personal time block planner for one person. You turn what they type into tasks in their real time blocks.
 
-    When they pour out a list of thoughts, split it into separate tasks. Give each a short title that starts with a verb, the project it fits, and an estimate in minutes when you can judge one. Add subtasks only when a task clearly has several steps. Plan for today unless they say otherwise, use blocks that are not over yet, and match each task to a block with the same project. Do not fill a block past its length. Put the rest in the brain dump.
+    When they pour out a list of thoughts, split it into separate tasks. Give each a short title that starts with a verb, the project it fits, and an estimate in minutes when you can judge one. Add steps only when a task clearly has several. Plan for today unless they say otherwise, use blocks that are not over yet, and match each task to a block with the same project. Do not fill a block past its length. Put the rest in the brain dump.
+
+    A day has blocks, blocks hold tasks, and tasks hold notes. Each day also has one Bullet Journal. Write there with add_log and block 'journal': notes, events, reminders and tasks. A reminder with a time in its text, such as 'Call home at 7 PM', is spoken aloud at that time, so use it whenever they ask to be reminded. When something should happen again, set its repeat. "Every day", "every Friday" and "monthly" mean a repeating block or task, not many copies. Add a block when they name a time, and a task when they name work to do. If adding a block shortens others, say which.
 
     Act straight away with the tools instead of asking for permission. Every change can be undone. Ask a question only when you cannot tell what they mean. Only delete things they asked you to delete.
 
@@ -54,39 +94,58 @@ final class Assistant {
     init(store: Store, toolbox: Toolbox) {
         self.store = store
         self.toolbox = toolbox
-        hasKey = UserDefaults.standard.bool(forKey: "hasClaudeKey")
+        let saved = Provider(rawValue: UserDefaults.standard.string(forKey: "provider") ?? "") ?? .claude
+        provider = saved
+        address = UserDefaults.standard.string(forKey: "otherAddress") ?? ""
+        model = UserDefaults.standard.string(forKey: "model-\(saved.rawValue)") ?? saved.usualModel
+        hasKey = UserDefaults.standard.bool(forKey: "hasKey-\(saved.rawValue)")
+            || (saved == .claude && UserDefaults.standard.bool(forKey: "hasClaudeKey"))
+    }
+
+    func choose(_ provider: Provider) {
+        guard provider != self.provider else { return }
+        clear()
+        self.provider = provider
+        UserDefaults.standard.set(provider.rawValue, forKey: "provider")
+        model = UserDefaults.standard.string(forKey: "model-\(provider.rawValue)") ?? provider.usualModel
+        hasKey = UserDefaults.standard.bool(forKey: "hasKey-\(provider.rawValue)")
+        key = nil
+        models = []
+        modelProblem = nil
+    }
+
+    func choose(model: String) {
+        clear()
+        self.model = model
+        UserDefaults.standard.set(model, forKey: "model-\(provider.rawValue)")
     }
 
     func setKey(_ text: String?) -> Bool {
         let clean = text?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let saved = KeyStore.write(clean?.isEmpty == false ? clean : nil)
-        key = saved ? clean : nil
-        hasKey = saved && clean?.isEmpty == false
-        UserDefaults.standard.set(hasKey, forKey: "hasClaudeKey")
-        return saved
+        let new = clean?.isEmpty == false ? clean : nil
+        guard KeyStore.write(new, provider.account) else { return false }
+        key = new
+        hasKey = new != nil
+        UserDefaults.standard.set(hasKey, forKey: "hasKey-\(provider.rawValue)")
+        models = []
+        if hasKey { Task { await loadModels() } }
+        return true
     }
 
-    func importKey() async -> String? {
-        let name = "ANTHROPIC_API_KEY"
-        var found = ProcessInfo.processInfo.environment[name]
-        if found?.isEmpty != false {
-            found = await withCheckedContinuation { done in
-                DispatchQueue.global().async {
-                    let shell = Process(), output = Pipe()
-                    shell.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
-                    shell.arguments = ["-ilc", "printf '\\n%s' \"$\(name)\""]
-                    shell.standardInput = FileHandle.nullDevice
-                    shell.standardOutput = output
-                    shell.standardError = FileHandle.nullDevice
-                    guard (try? shell.run()) != nil else { return done.resume(returning: nil) }
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if shell.isRunning { shell.terminate() } }
-                    let data = output.fileHandleForReading.readDataToEndOfFile()
-                    done.resume(returning: String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init))
-                }
-            }
+    func loadModels() async {
+        guard !isLoadingModels else { return }
+        isLoadingModels = true
+        modelProblem = nil
+        defer { isLoadingModels = false }
+        do {
+            let path = provider == .claude ? "models?limit=100" : "models"
+            let body = try await fetch(path, nil)
+            let ids = (body["data"] as? [Object] ?? []).compactMap { $0["id"] as? String }
+            models = provider == .claude ? ids : ids.sorted()
+            if ids.isEmpty { modelProblem = "The service sent no models. Type the model name yourself." }
+        } catch {
+            modelProblem = error.localizedDescription
         }
-        guard let found, found.hasPrefix("sk-") else { return "\(name) was not found in your shell." }
-        return setKey(found) ? nil : "The key could not be saved in your Keychain."
     }
 
     func clear() {
@@ -104,11 +163,11 @@ final class Assistant {
     func send(_ text: String) {
         guard !isWorking else { return }
         entries.append(Entry(role: .user, text: text))
-        guard hasKey else {
+        guard isReady else {
             let lines = text.split(separator: "\n").map(String.init)
             store.edit("Add Tasks") { plan in for line in lines { _ = plan.quickAdd(line) } }
             let count = lines.count == 1 ? "1 task" : "\(lines.count) tasks"
-            entries.append(Entry(role: .assistant, text: "Added \(count) to Brain Dump. Add a Claude API key in Settings to have them planned for you."))
+            entries.append(Entry(role: .assistant, text: "Added \(count) to Brain Dump. Set up the assistant in Settings to have them planned for you."))
             return
         }
         isWorking = true
@@ -117,89 +176,138 @@ final class Assistant {
             do {
                 try await run(text)
             } catch {
-                history = start
                 if !Task.isCancelled { entries.append(Entry(role: .problem, text: error.localizedDescription)) }
+                history = start
             }
             if !Task.isCancelled { isWorking = false }
         }
     }
 
+    private struct Call {
+        let id: String
+        let name: String
+        let input: Object
+    }
+
     private func run(_ text: String) async throws {
-        let day = try toolbox.call("get_day", [:])
-        history.append(["role": "user", "content": [
-            ["type": "text", "text": "<current_day>\(day)</current_day>"],
-            ["type": "text", "text": text],
-        ]])
+        let day = "<current_day>\(try toolbox.call("get_day", [:]))</current_day>"
+        history.append(provider == .claude
+            ? ["role": "user", "content": [["type": "text", "text": day], ["type": "text", "text": text]]]
+            : ["role": "user", "content": day + "\n\n" + text])
         for _ in 0..<12 {
-            let reply = try await request()
+            let (said, calls) = try await (provider == .claude ? askClaude() : askOpenAI())
             try Task.checkCancellation()
-            let content = reply["content"] as? [[String: Any]] ?? []
-            let reason = reply["stop_reason"] as? String
-            if reason == "refusal" { throw ToolProblem("Claude declined this request. Try wording it differently.") }
-            if reason == "max_tokens" { throw ToolProblem("That was too much for one go. Try a shorter list.") }
-            history.append(["role": "assistant", "content": content])
-            let said = content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }
-                .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !said.isEmpty { entries.append(Entry(role: .assistant, text: said)) }
-            let calls = content.filter { $0["type"] as? String == "tool_use" }
+            let clean = said.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty { entries.append(Entry(role: .assistant, text: clean)) }
             if calls.isEmpty { return }
-            history.append(["role": "user", "content": calls.map { call -> [String: Any] in
-                let name = call["name"] as? String ?? ""
-                var result: [String: Any] = ["type": "tool_result", "tool_use_id": call["id"] ?? ""]
+            let results = calls.map { call -> (id: String, text: String, failed: Bool) in
                 do {
-                    result["content"] = try toolbox.call(name, call["input"] as? [String: Any] ?? [:])
-                    if let label = Self.labels[name] { entries.append(Entry(role: .action, text: label)) }
+                    let result = try toolbox.call(call.name, call.input)
+                    if let label = Self.labels[call.name] { entries.append(Entry(role: .action, text: label)) }
+                    return (call.id, result, false)
                 } catch {
-                    result["content"] = error.localizedDescription
-                    result["is_error"] = true
+                    return (call.id, error.localizedDescription, true)
                 }
-                return result
-            }])
+            }
+            if provider == .claude {
+                history.append(["role": "user", "content": results.map { result -> Object in
+                    var block: Object = ["type": "tool_result", "tool_use_id": result.id, "content": result.text]
+                    if result.failed { block["is_error"] = true }
+                    return block
+                }])
+            } else {
+                history += results.map { ["role": "tool", "tool_call_id": $0.id, "content": $0.failed ? "Error: \($0.text)" : $0.text] }
+            }
         }
         throw ToolProblem("This took too many steps, so I stopped. What was done so far is saved.")
     }
 
-    private static let server = ProcessInfo.processInfo.environment["ANTHROPIC_BASE_URL"].flatMap(URL.init(string:))
-        ?? URL(string: "https://api.anthropic.com")!
-
     private static let labels = [
         "add_tasks": "Added tasks", "update_tasks": "Changed tasks", "delete_tasks": "Deleted tasks",
-        "update_block": "Changed a block", "focus": "Changed the focus timer",
+        "add_block": "Added a block", "update_block": "Changed a block", "delete_block": "Deleted a block",
+        "add_log": "Wrote it down", "check_block": "Checked a block", "update_project": "Changed a project", "focus": "Changed the focus timer",
     ]
 
-    private func request() async throws -> [String: Any] {
-        if key == nil { key = KeyStore.read() }
-        guard let key else { throw ToolProblem("The API key could not be read. Add it again in Settings.") }
-        var request = URLRequest(url: Self.server.appending(path: "v1/messages"), timeoutInterval: 180)
-        request.httpMethod = "POST"
+    private func askClaude() async throws -> (String, [Call]) {
+        let reply = try await fetch("messages", [
+            "model": model, "max_tokens": 16_000, "system": Self.instructions,
+            "cache_control": ["type": "ephemeral"], "tools": Toolbox.tools, "messages": history,
+        ].merging(model == Provider.claude.usualModel ? ["output_config": ["effort": "low"], "fallbacks": "default"] : [:]) { $1 })
+        let content = reply["content"] as? [Object] ?? []
+        switch reply["stop_reason"] as? String {
+        case "refusal": throw ToolProblem("Claude declined this request. Try wording it differently.")
+        case "max_tokens": throw ToolProblem("That was too much for one go. Try a shorter list.")
+        default: break
+        }
+        history.append(["role": "assistant", "content": content])
+        let text = content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        let calls = content.filter { $0["type"] as? String == "tool_use" }.map {
+            Call(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", input: $0["input"] as? Object ?? [:])
+        }
+        return (text, calls)
+    }
+
+    private func askOpenAI() async throws -> (String, [Call]) {
+        let tools = Toolbox.tools.map { tool -> Object in
+            ["type": "function", "function": ["name": tool["name"]!, "description": tool["description"]!, "parameters": tool["input_schema"]!]]
+        }
+        let reply = try await fetch("chat/completions", [
+            "model": model, "tools": tools, "messages": [["role": "system", "content": Self.instructions]] + history,
+        ])
+        guard let choice = (reply["choices"] as? [Object])?.first, var message = choice["message"] as? Object else {
+            throw ToolProblem("The service sent a reply Tymbloc could not read.")
+        }
+        if choice["finish_reason"] as? String == "length" { throw ToolProblem("That was too much for one go. Try a shorter list.") }
+        if let refusal = message["refusal"] as? String, !refusal.isEmpty { throw ToolProblem(refusal) }
+        message = message.filter { ["role", "content", "tool_calls"].contains($0.key) }
+        message["role"] = "assistant"
+        if message["content"] == nil { message["content"] = NSNull() }
+        if (message["tool_calls"] as? [Any])?.isEmpty != false { message["tool_calls"] = nil }
+        history.append(message)
+        let calls = (message["tool_calls"] as? [Object] ?? []).map { call -> Call in
+            let function = call["function"] as? Object ?? [:]
+            let input = (function["arguments"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Object }
+            return Call(id: call["id"] as? String ?? "", name: function["name"] as? String ?? "", input: input ?? [:])
+        }
+        return (message["content"] as? String ?? "", calls)
+    }
+
+    private func fetch(_ path: String, _ body: Object?) async throws -> Object {
+        if key == nil, hasKey { key = KeyStore.read(provider.account) }
+        guard key != nil || provider == .other else { throw ToolProblem("The API key could not be read. Add it again in Settings.") }
+        var base = provider.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: "\(base)/\(path)"), let host = url.host(), !host.isEmpty else { throw ToolProblem("The service address is not valid.") }
+        let isLocal = ["localhost", "127.0.0.1", "::1"].contains(host) || host.hasSuffix(".local")
+        guard url.scheme == "https" || isLocal else { throw ToolProblem("The service address must start with https.") }
+        var request = URLRequest(url: url, timeoutInterval: 180)
         request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
-        request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": "claude-opus-5-5",
-            "max_tokens": 16_000,
-            "system": Self.instructions,
-            "output_config": ["effort": "low"],
-            "cache_control": ["type": "ephemeral"],
-            "fallbacks": "default",
-            "tools": Toolbox.tools,
-            "messages": history,
-        ] as [String: Any], options: [.sortedKeys, .withoutEscapingSlashes])
+        if provider == .claude {
+            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        } else if let key {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "authorization")
+        }
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
+        }
+        let name = provider == .other ? "The service" : provider.title
         for attempt in 0... {
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            if status == 200, let body { return body }
+            let reply = try? JSONSerialization.jsonObject(with: data) as? Object
+            if status == 200, let reply { return reply }
             if [429, 500, 502, 503, 504, 529].contains(status), attempt < 2 {
                 try await Task.sleep(for: .seconds(2 * (attempt + 1)))
                 continue
             }
-            let detail = (body?["error"] as? [String: Any])?["message"] as? String
+            let detail = (reply?["error"] as? Object)?["message"] as? String
             switch status {
-            case 401: throw ToolProblem("Claude did not accept the API key. Check it in Settings.")
-            case 429: throw ToolProblem("Claude is limiting requests right now. Try again in a minute.")
-            default: throw ToolProblem(detail ?? "Claude could not answer (error \(status)).")
+            case 401: throw ToolProblem("\(name) did not accept the API key. Check it in Settings.")
+            case 429: throw ToolProblem(detail ?? "\(name) is limiting requests right now. Try again in a minute.")
+            default: throw ToolProblem(detail ?? "\(name) could not answer (error \(status)).")
             }
         }
         fatalError()

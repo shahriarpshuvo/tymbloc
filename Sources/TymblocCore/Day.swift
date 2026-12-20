@@ -46,5 +46,16 @@ public struct Day: Hashable, Comparable, Sendable {
         return (0..<7).map { adding($0 - back) }
     }
 
+    public var monthGrid: [Day] {
+        let first = Day(key: String(format: "%04d-%02d-01", year, month))!
+        let start = first.week[0]
+        let count = first.adding(first.lengthOfMonth - 1) > start.adding(34) ? 42 : 35
+        return (0..<count).map(start.adding)
+    }
+
+    public func addingMonths(_ count: Int) -> Day {
+        Day(Self.calendar.date(byAdding: .month, value: count, to: date(minute: 720))!)
+    }
+
     public static func < (a: Day, b: Day) -> Bool { a.key < b.key }
 }

@@ -13,12 +13,12 @@ func draw(_ pixels: Int) -> Data {
         color.setFill()
         NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r).fill()
     }
-    box(100, 100, 824, 824, 185, NSColor(srgbRed: 0.153, green: 0.286, blue: 0.427, alpha: 1))
+    box(100, 100, 824, 824, 185, NSColor(srgbRed: 0.231, green: 0.357, blue: 0.859, alpha: 1))
     let pale = NSColor(white: 1, alpha: 0.38)
     box(262, 690, 500, 96, 34, pale)
     box(262, 386, 500, 270, 44, .white)
     box(262, 238, 500, 114, 34, pale)
-    let mark = NSColor(srgbRed: 0.851, green: 0.282, blue: 0.169, alpha: 1)
+    let mark = NSColor(srgbRed: 1, green: 0.42, blue: 0.42, alpha: 1)
     box(206, 506, 612, 30, 15, mark)
     box(172, 482, 78, 78, 39, mark)
     return rep.representation(using: .png, properties: [:])!

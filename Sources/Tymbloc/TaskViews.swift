@@ -19,9 +19,8 @@ struct AddTaskField: View {
                     text = ""
                 }
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
-        .help("Add #project and a time, for example: Fix login #product 30m")
+        .fieldBox()
+        .help("Add #project, @tag, !!! for high priority, and a time. For example: Fix login #product @bug !!! 30m")
     }
 }
 
@@ -63,11 +62,18 @@ struct TaskRow: View {
         HStack(alignment: .top, spacing: 6) {
             CheckButton(done: task.stage == .done, title: task.title) { store.toggleDone(task) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(task.title)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if let priority = task.priority, task.stage != .done {
+                        Image(systemName: "flag.fill").font(.caption2).foregroundStyle(priority.tint)
+                            .help("\(priority.title) priority").accessibilityLabel("\(priority.title) priority")
+                    }
+                    Text(task.title)
                     .strikethrough(task.stage == .done)
                     .foregroundStyle(task.stage == .done ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
+                }
                 if hasDetails { details }
+                if !tags.isEmpty { tagRow }
                 if let place, !place.isEmpty { Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             .padding(.top, 2)
@@ -99,7 +105,22 @@ struct TaskRow: View {
     }
 
     private var hasDetails: Bool {
-        task.project != nil || task.minutes != nil || !task.subtasks.isEmpty
+        task.project != nil || task.minutes != nil || !task.log.isEmpty || task.series != nil
+    }
+
+    private var tags: [Tag] { store.plan.tags.filter { task.tags.contains($0.id) } }
+
+    private var tagRow: some View {
+        HStack(spacing: 4) {
+            ForEach(tags) { tag in
+                Text(tag.name)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(tag.tint.opacity(0.18), in: .capsule)
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
     }
 
     private var details: some View {
@@ -111,10 +132,12 @@ struct TaskRow: View {
                 }
             }
             if let minutes = task.minutes { Text(Wording.length(minutes)).monospacedDigit() }
-            if !task.subtasks.isEmpty {
-                Label("\(task.subtasks.filter(\.done).count)/\(task.subtasks.count)", systemImage: "checklist")
+            if !task.steps.isEmpty {
+                Label("\(task.steps.filter(\.done).count)/\(task.steps.count)", systemImage: "checklist")
                     .labelStyle(.titleAndIcon).monospacedDigit()
             }
+            if task.log.contains(where: { $0.kind != .task }) { Image(systemName: "note.text").accessibilityLabel("Has notes") }
+            if task.series != nil { Image(systemName: "repeat").accessibilityLabel("Repeats") }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -153,65 +176,17 @@ struct ProjectPicker: View {
     var body: some View {
         Picker("Project", selection: $selection) {
             Text("None").tag(String?.none)
-            ForEach(store.plan.projects) { project in
-                Label { Text(project.name) } icon: { Project.swatch(project.color) }
-                    .tag(String?.some(project.id))
+            ForEach(store.plan.projectTree, id: \.project.id) { item in
+                Label { Text([store.plan.project(item.project.parent)?.name, item.project.name].compactMap { $0 }.joined(separator: " / ")) } icon: { Project.swatch(item.project.color) }
+                    .tag(String?.some(item.project.id))
             }
         }
-    }
-}
-
-struct FocusControls: View {
-    @Environment(Store.self) private var store
-    var compact = false
-
-    var body: some View {
-        if let timer = store.plan.timer {
-            let left = timer.remaining(at: store.now)
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if !compact { Text(timer.title).lineLimit(1).font(.callout).foregroundStyle(.secondary) }
-                    Text(Wording.timer(left)).font(compact ? .body.weight(.semibold) : .title2.weight(.semibold)).monospacedDigit()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(timer.title), \(Wording.words(max(1, left / 60))) left")
-                Spacer(minLength: 0)
-                Button { store.controlFocus { $0.toggleFocus(now: $1) } } label: {
-                    Image(systemName: timer.resumed == nil ? "play.fill" : "pause.fill").frame(width: 18, height: 18)
-                }
-                .help(timer.resumed == nil ? "Resume" : "Pause")
-                .accessibilityLabel(timer.resumed == nil ? "Resume" : "Pause")
-                Button { store.controlFocus { $0.stopFocus(now: $1) } } label: {
-                    Image(systemName: "stop.fill").frame(width: 18, height: 18)
-                }
-                .help(timer.isBreak ? "End the break" : "Stop and save the time")
-                .accessibilityLabel(timer.isBreak ? "End the break" : "Stop and save the time")
-            }
-        } else {
-            Button { store.startFocus() } label: {
-                Label("Focus \(store.plan.preferences.focusMinutes)m", systemImage: "timer")
-            }
-            .help("Start a focus timer for the current block")
-        }
-    }
-}
-
-struct StreakBadge: View {
-    @Environment(Store.self) private var store
-    var body: some View {
-        let streak = store.plan.streak(today: store.today).current
-        Label("\(streak)", systemImage: streak > 0 ? "flame.fill" : "flame")
-            .monospacedDigit()
-            .foregroundStyle(streak > 0 ? Color.nowLine : .secondary)
-            .help(streak == 0 ? "Finish a task or a focus session to start a streak" : "\(streak) day streak")
-            .accessibilityLabel("\(streak) day streak")
     }
 }
 
 struct TaskInspector: View {
     @Environment(Store.self) private var store
     let task: Todo
-    @State private var step = ""
 
     private func bind<T>(_ path: WritableKeyPath<Todo, T>) -> Binding<T> {
         Binding(
@@ -241,13 +216,28 @@ struct TaskInspector: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { fields }.padding(16)
             }
-            Divider()
+            Rectangle().fill(Color.line).frame(height: 1)
             HStack {
-                Button(task.stage == .done ? "Reopen" : "Complete") { store.toggleDone(task) }
+                Button { store.toggleDone(task) } label: {
+                    Label(task.stage == .done ? "Reopen" : "Complete", systemImage: task.stage == .done ? "arrow.uturn.backward" : "checkmark")
+                }
+                .buttonStyle(SoftButtonStyle())
                 Spacer()
-                Button("Delete", role: .destructive) { store.deleteTask(task.id) }
+                if task.series != nil {
+                    Menu("Delete") {
+                        Button("Only This Time", role: .destructive) { store.deleteTask(task.id) }
+                        Button("This and All Future", role: .destructive) {
+                            store.openTask = nil
+                            store.edit("Delete Repeating Task") { $0.deleteSeries(task.series) }
+                        }
+                    }
+                    .fixedSize()
+                } else {
+                    Button { store.deleteTask(task.id) } label: { Image(systemName: "trash") }
+                        .buttonStyle(IconButtonStyle()).help("Delete").accessibilityLabel("Delete")
+                }
             }
-            .padding(16)
+            .padding(12)
         }
     }
 
@@ -275,6 +265,13 @@ struct TaskInspector: View {
                     }
                 }
             }
+            Picker("Priority", selection: bind(\.priority)) {
+                Text("None").tag(Priority?.none)
+                ForEach(Priority.allCases, id: \.self) { Text($0.title).tag(Priority?.some($0)) }
+            }
+            RepeatPicker(rule: store.plan.series.first { $0.id == task.series }?.rule, day: day ?? store.today) { rule in
+                store.edit("Change Repeat") { $0.setRule(rule, task: task.id, today: store.today, now: Date()) }
+            }
             Picker("Estimate", selection: bind(\.minutes)) {
                 Text("None").tag(Int?.none)
                 ForEach(estimates, id: \.self) { Text(Wording.length($0)).tag(Int?.some($0)) }
@@ -284,57 +281,24 @@ struct TaskInspector: View {
             }
         }
         .formStyle(.columns)
-        if task.stage != .done {
-            if store.plan.timer?.task == task.id {
-                FocusControls()
-            } else {
-                Button { store.startFocus(task.id) } label: {
-                    Label("Start Focus", systemImage: "timer").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.deep)
-                .controlSize(.large)
+        TagPicker(selection: bind(\.tags))
+        if store.plan.differsFromSeries(task) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Changed for this time only.").foregroundStyle(.secondary)
+                Button("Use Every Time") { store.change { $0.updateSeries(from: task.id) } }.buttonStyle(SoftButtonStyle())
             }
+        }
+        if store.plan.timer?.task == task.id {
+            FocusCard().padding(12).background(Color.field, in: .rect(cornerRadius: 10))
+        } else if task.stage != .done {
+            Button { store.startFocus(task.id) } label: {
+                Label("Focus for \(Wording.length(store.plan.preferences.focusMinutes))", systemImage: "timer")
+            }
+            .buttonStyle(StrongButtonStyle(wide: true))
         }
         VStack(alignment: .leading, spacing: 6) {
-            Text("Subtasks").font(.callout.weight(.semibold))
-            ForEach(task.subtasks) { subtask in
-                HStack(spacing: 6) {
-                    CheckButton(done: subtask.done, title: subtask.title) { change(subtask.id) { $0.done.toggle() } }
-                    TextField("Subtask", text: Binding(get: { subtask.title }, set: { text in change(subtask.id) { $0.title = text } }))
-                        .labelsHidden()
-                        .textFieldStyle(.plain)
-                        .foregroundStyle(subtask.done ? .secondary : .primary)
-                    Button { store.edit("Delete Subtask") { plan in
-                        guard let i = plan.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-                        plan.tasks[i].subtasks.removeAll { $0.id == subtask.id }
-                    } } label: { Image(systemName: "xmark").font(.caption).frame(width: 18, height: 18) }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Delete \(subtask.title)")
-                }
-            }
-            HStack(spacing: 8) {
-                Image(systemName: "plus").foregroundStyle(.secondary)
-                TextField("Add a subtask", text: $step, prompt: Text("Add a subtask"))
-                    .labelsHidden()
-                    .textFieldStyle(.plain)
-                    .onSubmit {
-                        let title = step.trimmingCharacters(in: .whitespaces)
-                        if !title.isEmpty { store.updateTask(task.id) { $0.subtasks.append(Subtask(title: title)) } }
-                        step = ""
-                    }
-            }
-            .padding(8)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
-        }
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Note").font(.callout.weight(.semibold))
-            TextField("Note", text: bind(\.note), prompt: Text("Optional"), axis: .vertical)
-                .labelsHidden()
-                .textFieldStyle(.plain)
-                .lineLimit(3...12)
-                .padding(8)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
+            Text("Notes and steps").font(.callout.weight(.semibold))
+            TaskLog(task: task)
         }
     }
 
@@ -350,21 +314,90 @@ struct TaskInspector: View {
     private func label(_ day: Day) -> String {
         day == store.today ? "Today" : day == store.today.adding(1) ? "Tomorrow" : day.short
     }
-
-    private func change(_ id: String, _ body: (inout Subtask) -> Void) {
-        store.updateTask(task.id) { task in
-            guard let i = task.subtasks.firstIndex(where: { $0.id == id }) else { return }
-            body(&task.subtasks[i])
-        }
-    }
 }
 
 struct CloseButton: View {
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Image(systemName: "xmark").frame(width: 22, height: 22).contentShape(.rect) }
-            .buttonStyle(.borderless)
+        Button(action: action) { Image(systemName: "xmark") }
+            .buttonStyle(IconButtonStyle(size: 24))
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Close")
+    }
+}
+
+struct Flow: Layout {
+    var spacing: CGFloat = 6
+
+    private func place(_ width: CGFloat, _ views: Subviews) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for view in views {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += row + spacing
+                row = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            row = max(row, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (points, CGSize(width: widest, height: y + row))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        place(proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, point) in zip(subviews, place(bounds.width, subviews).points) {
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+}
+
+struct TagPicker: View {
+    @Environment(Store.self) private var store
+    @Binding var selection: [String]
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Tags").font(.callout.weight(.semibold))
+            if !store.plan.tags.isEmpty {
+                Flow {
+                    ForEach(store.plan.tags) { tag in
+                        let on = selection.contains(tag.id)
+                        Button {
+                            if on { selection.removeAll { $0 == tag.id } } else { selection.append(tag.id) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Circle().fill(tag.tint).frame(width: 7, height: 7)
+                                Text(tag.name)
+                            }
+                            .font(.callout)
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .background(on ? tag.tint.opacity(0.25) : Color.field, in: .rect(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? tag.tint : .clear))
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            TextField("New tag", text: $text, prompt: Text("New tag"))
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .fieldBox()
+                .onSubmit {
+                    var id: String?
+                    store.change { id = $0.tagID(named: text) }
+                    if let id, !selection.contains(id) { selection.append(id) }
+                    text = ""
+                }
+        }
     }
 }

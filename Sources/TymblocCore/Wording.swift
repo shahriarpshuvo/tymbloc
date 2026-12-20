@@ -56,6 +56,11 @@ public enum Wording {
         return title.isEmpty ? "Untitled block" : title
     }
 
+    public static func short(_ block: Block) -> String {
+        let word = name(block).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+        return word.count > 12 ? word.prefix(11) + "…" : word
+    }
+
     public static func message(_ block: Block) -> String {
         let text = block.message.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         return text.isEmpty ? "It's time for \(name(block))" : text

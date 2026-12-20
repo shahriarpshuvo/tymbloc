@@ -20,8 +20,9 @@ cat > "$app/Contents/Info.plist" <<'P'
   <key>CFBundleExecutable</key><string>Tymbloc</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>5.0</string>
+  <key>CFBundleVersion</key><string>5</string>
+  <key>NSMicrophoneUsageDescription</key><string>Tymbloc records voice notes for your journal.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Tymbloc shows your calendar events beside your time blocks.</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>

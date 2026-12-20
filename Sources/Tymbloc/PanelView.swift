@@ -4,133 +4,113 @@ import TymblocCore
 struct PanelView: View {
     @Environment(Store.self) private var store
     @Environment(\.actions) private var actions
-
-    private var later: [Slot] {
-        guard let next = store.next, store.current != nil else { return [] }
-        return store.plan.slots(on: store.today).filter { $0.startDate > next.startDate }
-    }
+    @State private var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let slot = store.current { now(slot) } else { dayOff }
-            if store.notificationsBlocked { blocked }
-            SaveWarning()
-            if let next = store.next {
-                Divider()
-                upcoming(next)
+            if let timer = store.plan.timer { running(timer) } else if let slot = store.current { now(slot) } else { dayOff }
+            if store.plan.timer == nil, let slot = store.plan.unanswered(now: store.now).last {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Did you do \(Wording.name(slot.block))?").fontWeight(.semibold).lineLimit(1)
+                    StatusButtons(slot: slot)
+                }
             }
-            Divider()
+            if let slot = store.current {
+                let tasks = store.plan.tasks(on: slot.day, block: slot.block.id)
+                if !tasks.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) { ForEach(tasks.prefix(4)) { TaskRow(task: $0, opens: false) } }
+                }
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "plus").foregroundStyle(.secondary)
+                TextField("Add a task", text: $text, prompt: Text("Add a task")).labelsHidden().textFieldStyle(.plain).onSubmit {
+                    store.quickAdd(text, to: store.current)
+                    text = ""
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 9))
+            if store.notificationsBlocked {
+                HStack(spacing: 8) {
+                    Text("Notifications are off.").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Turn On", action: openNotificationSettings).buttonStyle(SoftButtonStyle())
+                }
+            }
+            SaveWarning()
             footer
         }
         .padding(16)
-        .frame(width: 340)
+        .frame(width: 320)
+    }
+
+    private func card(_ progress: Double, _ tint: Color, _ icon: String, _ title: String, _ detail: String, @ViewBuilder _ buttons: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            Ring(progress: progress, color: tint, width: 5) {
+                Image(systemName: icon).font(.system(size: 16)).foregroundStyle(tint)
+            }
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.title3.bold()).monospacedDigit().lineLimit(1)
+                Text(detail).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            buttons()
+        }
     }
 
     private func now(_ slot: Slot) -> some View {
         let left = Wording.minutes(from: store.now, to: slot.endDate)
-        let total = Double(max(1, slot.end - slot.start))
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(Wording.name(slot.block)).font(.title2.bold()).lineLimit(2)
-                Spacer()
-                Text("\(Wording.length(left)) left")
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.deepText)
+        return card(1 - Double(left) / Double(max(1, slot.end - slot.start)), store.tint(slot.block), slot.block.icon,
+                    Wording.name(slot.block), "\(Wording.length(left)) left") {
+            RoundButton(icon: "play.fill", name: "Start \(Wording.length(store.plan.preferences.focusMinutes)) of focus", fill: .deep) { store.startFocus() }
+        }
+    }
+
+    private func running(_ timer: FocusTimer) -> some View {
+        let name = timer.isBreak ? "Break" : timer.title == "Focus" ? store.current.map { Wording.name($0.block) } ?? "Focus" : timer.title
+        return card(timer.progress(store.now), timer.tint, timer.isBreak ? "cup.and.saucer.fill" : "bolt.fill",
+                    Wording.timer(timer.remaining(at: store.now)), timer.isPaused ? "Paused" : name) {
+            RoundButton(icon: timer.isBreak ? "forward.fill" : "stop.fill", name: timer.isBreak ? "Skip the break" : "Stop and save the time", size: 34) {
+                store.controlFocus { $0.stopFocus(now: $1) }
             }
-            ProgressView(value: min(total, max(0, total - Double(left))), total: total)
-                .tint(Color.deepText)
-                .accessibilityLabel("Time used in this block")
-            Text(Wording.range(slot)).font(.callout).foregroundStyle(.secondary)
-            let tasks = store.plan.tasks(on: slot.day, block: slot.block.id)
-            if tasks.isEmpty, let project = store.plan.project(slot.block.project) {
-                Text(project.name).fontWeight(.medium)
+            RoundButton(icon: timer.isPaused ? "play.fill" : "pause.fill", name: timer.isPaused ? "Resume" : "Pause", fill: timer.isBreak ? .calmFill : .deep) {
+                store.controlFocus { $0.toggleFocus(now: $1) }
             }
-            if !slot.block.detail.isEmpty {
-                Text(slot.block.detail).foregroundStyle(.secondary)
-            }
-            ForEach(tasks) { TaskRow(task: $0, opens: false) }
-            AddTaskField(slot: slot)
-            NoteField(slot: slot, prompt: "Add a note for this block")
-            FocusControls()
         }
     }
 
     private var dayOff: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Today is off").font(.title2.bold())
-            Text("No reminders until the next day starts.").foregroundStyle(.secondary)
-            Button("Turn today back on") { store.change { $0.setOff(false, on: store.today) } }
+        card(0, .secondary, "beach.umbrella.fill", "Today is off", "No reminders today") {
+            Button("Turn On") { store.change { $0.setOff(false, on: store.today) } }.buttonStyle(SoftButtonStyle())
         }
-    }
-
-    private var blocked: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Notifications are turned off for Tymbloc, so you will only hear reminders.")
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Open Notification Settings", action: openNotificationSettings)
-        }
-    }
-
-    private func upcoming(_ next: Slot) -> some View {
-        let wait = Wording.minutes(from: store.now, to: next.startDate)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text("Up next").font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 2)
-            row(next, trailing: "in \(Wording.length(wait))", strong: true)
-            if !later.isEmpty {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(later) { row($0, trailing: Wording.clock($0.start), strong: false) }
-                    }
-                }
-                .frame(height: min(CGFloat(later.count) * 26, 182))
-            }
-        }
-    }
-
-    private func row(_ slot: Slot, trailing: String, strong: Bool) -> some View {
-        Button { actions.openCalendar(slot) } label: {
-            HStack(spacing: 8) {
-                KindDot(kind: slot.block.kind).frame(height: strong ? 30 : 14)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Wording.name(slot.block)).fontWeight(strong ? .semibold : .regular).lineLimit(1)
-                    if strong {
-                        Text(store.plan.summary(slot)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer()
-                Text(trailing).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .frame(height: strong ? 40 : 26)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            Button("Open Tymbloc") { actions.openCalendar(nil) }
-            Spacer()
-            StreakBadge()
-            let speaks = store.plan.preferences.speaks
-            Button {
-                store.change { $0.preferences.speaks.toggle() }
-                if speaks { actions.hush() }
-            } label: {
-                Image(systemName: speaks ? "speaker.wave.2" : "speaker.slash").frame(width: 22, height: 22)
+        HStack(spacing: 8) {
+            if store.plan.timer == nil, let next = store.next {
+                Text("Next: \(Wording.name(next.block)), \(Wording.clock(next.start))").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
-            .buttonStyle(.borderless)
-            .help(speaks ? "Mute the voice" : "Turn the voice on")
-            .accessibilityLabel(speaks ? "Mute the voice" : "Turn the voice on")
+            Spacer(minLength: 0)
+            Button("Open") { actions.openCalendar(nil) }.buttonStyle(SoftButtonStyle()).help("Open Tymbloc")
             Menu {
                 if store.current != nil {
+                    Button("Make This Block 15 Minutes Longer") { store.extendBlock(by: 15) }
+                    Button("Start the Next Block Now") { store.startNextBlock() }
                     Button("Turn Today Off") { store.change { $0.setOff(true, on: store.today) } }
+                    Divider()
+                }
+                Button(store.plan.preferences.speaks ? "Mute the Voice" : "Turn the Voice On") {
+                    store.change { $0.preferences.speaks.toggle() }
+                    if !store.plan.preferences.speaks { actions.hush() }
                 }
                 Button("Settings…") { actions.openSettings() }
                 Divider()
                 Button("Quit Tymbloc") { NSApp.terminate(nil) }
             } label: {
-                Image(systemName: "gearshape")
+                Image(systemName: "ellipsis").frame(width: 28, height: 28)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

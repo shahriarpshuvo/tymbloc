@@ -21,7 +21,11 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let focus = UNNotificationAction(identifier: "focus", title: "Start Focus")
-        center.setNotificationCategories([UNNotificationCategory(identifier: "deepWork", actions: [focus], intentIdentifiers: [])])
+        let answers = Status.allCases.map { UNNotificationAction(identifier: $0.rawValue, title: $0.title) }
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "deepWork", actions: [focus], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "check", actions: answers, intentIdentifiers: []),
+        ])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in
             Task { @MainActor in self.refreshPermission() }
         }
@@ -32,6 +36,8 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         NotificationCenter.default.addObserver(
             self, selector: #selector(tick), name: .NSSystemTimeZoneDidChange, object: nil)
         arm()
+        store.startDay()
+        store.sync()
         voice.prepare()
     }
 
@@ -53,8 +59,8 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
     @objc func tick() {
         let now = Date()
         store.now = now
-        store.syncFromCloud()
-        startNewDay()
+        store.sync()
+        store.startDay()
         let from = max(min(checked, now), now.addingTimeInterval(-90))
         checked = now
         for alert in store.plan.alerts(after: from, through: now) {
@@ -63,14 +69,26 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
                 voice.say(store.plan.speech(alert.slot, minutes: alert.minutes))
             }
         }
+        for nudge in store.plan.nudges(after: from, through: now) {
+            let content = UNMutableNotificationContent()
+            content.title = nudge.entry.text
+            content.body = nudge.entry.kind == .reminder ? "Reminder" : nudge.minutes == 0 ? "Starts now" : "In \(Wording.words(nudge.minutes))"
+            if !store.plan.preferences.speaks { content.sound = .default }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: nudge.entry.id, content: content, trigger: nil))
+            if store.plan.preferences.speaks { voice.say(nudge.speech) }
+        }
+        for slot in store.plan.unanswered(now: now) where slot.endDate > from { ask(slot) }
         voice.prepare()
         arm()
     }
 
-    private func startNewDay() {
-        let today = store.today
-        let stale = store.plan.tasks.contains { $0.stage != .done && $0.day.map { $0 < today.key } ?? false }
-        if stale { store.change { $0.returnUnfinished(before: today) } }
+    private func ask(_ slot: Slot) {
+        let content = UNMutableNotificationContent()
+        content.title = "Did you do \(Wording.name(slot.block))?"
+        content.body = slot.block.kind == .deepWork ? "Your answer counts toward your deep work target." : "Your answer is saved on the block."
+        content.categoryIdentifier = "check"
+        content.userInfo = ["day": slot.day.key, "block": slot.block.id]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "check" + slot.id, content: content, trigger: nil))
     }
 
     func watchTimer() {
@@ -105,7 +123,7 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
         content.subtitle = Wording.range(alert.slot)
         let summary = store.plan.summary(alert.slot)
         content.body = summary.isEmpty ? Wording.message(alert.slot.block) : summary
-        if alert.slot.block.kind == .deepWork { content.categoryIdentifier = "deepWork" }
+        if alert.slot.block.kind.isWork { content.categoryIdentifier = "deepWork" }
         if !store.plan.preferences.speaks { content.sound = .default }
         let request = UNNotificationRequest(identifier: alert.slot.id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -118,7 +136,15 @@ final class Announcer: NSObject, @preconcurrency UNUserNotificationCenterDelegat
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if response.actionIdentifier == "focus" { store.startFocus() } else { onOpen() }
+        let info = response.notification.request.content.userInfo
+        if let status = Status(rawValue: response.actionIdentifier), let key = info["day"] as? String, let id = info["block"] as? String,
+           let slot = Day(key: key).flatMap({ store.plan.slot(on: $0, id) }) {
+            store.setStatus(status, slot)
+        } else if response.actionIdentifier == "focus" {
+            store.startFocus()
+        } else {
+            onOpen()
+        }
         completionHandler()
     }
 }

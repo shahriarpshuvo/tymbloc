@@ -11,6 +11,7 @@ final class Store {
 
     private struct Schedule {
         var routine: [Block]
+        var extras: [Extra]
         var days: [String: [Block]]
     }
 
@@ -21,9 +22,10 @@ final class Store {
     var focus: Day
     var notificationsBlocked = false
     var openTask: String?
-    var usesCloud = UserDefaults.standard.bool(forKey: "usesCloud")
+    var adding: AddKind?
+    var usesCloud = UserDefaults.standard.object(forKey: "usesCloud") as? Bool ?? (ProcessInfo.processInfo.environment["TYMBLOC_DATA"] == nil)
     private(set) var cloudError: String?
-    var asksWhichPlan = false
+    private(set) var lastSync: Date?
     let isFirstLaunch: Bool
 
     @ObservationIgnored let undo = UndoManager()
@@ -31,6 +33,8 @@ final class Store {
     @ObservationIgnored private let file: URL
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     @ObservationIgnored private var dragBase: Plan?
+    @ObservationIgnored private var saved: Plan
+    @ObservationIgnored private var isSyncing = false
 
     init() {
         folder = ProcessInfo.processInfo.environment["TYMBLOC_DATA"].map { URL(fileURLWithPath: $0) }
@@ -49,6 +53,7 @@ final class Store {
             }
         }
         plan = loaded
+        saved = loaded
         now = Date()
         focus = loaded.slot(at: Date())?.day ?? Day(Date())
         if isFirstLaunch { saveNow() }
@@ -85,11 +90,34 @@ final class Store {
         registerTaskUndo(name, before, plan.tasks)
     }
 
+    func editJournal(_ name: String, _ day: Day, _ body: (inout Plan) -> Void) {
+        let lines = plan.journal(on: day), tasks = plan.tasks
+        change(body)
+        guard plan.journal(on: day) != lines || plan.tasks != tasks else { return }
+        undo.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.editJournal(name, day) { plan in
+                    plan.setLog(lines, on: day, Plan.journal)
+                    plan.tasks = tasks
+                }
+            }
+        }
+        undo.setActionName(name)
+    }
+
+    func replace(_ name: String, with new: Plan) {
+        edit(name) { $0 = new }
+    }
+
     func quickAdd(_ text: String, to slot: Slot? = nil, column: Column = .brainDump) {
         edit("Add Task") {
             guard let task = $0.quickAdd(text, day: slot?.day, block: slot?.block.id) else { return }
             if slot == nil, column != .brainDump { $0.move(task.id, to: column, today: today, now: Date()) }
         }
+    }
+
+    func setStatus(_ status: Status?, _ slot: Slot) {
+        edit("Check Block") { $0.setStatus(status, slot) }
     }
 
     func toggleDone(_ task: Todo) {
@@ -110,9 +138,20 @@ final class Store {
         edit("Delete Task") { $0.tasks.removeAll { $0.id == id } }
     }
 
-    func startFocus(_ task: String? = nil) {
+    func startFocus(_ task: String? = nil, minutes: Int? = nil) {
         now = Date()
-        edit("Start Focus") { $0.startFocus(task: task, now: now) }
+        edit("Start Focus") { $0.startFocus(task: task, minutes: minutes, now: now) }
+    }
+
+    func extendBlock(by minutes: Int) {
+        guard let slot = current else { return }
+        schedule("Extend Block") { $0.setEnd(on: slot.day, slot.block.id, to: slot.end + minutes) }
+    }
+
+    func startNextBlock() {
+        guard let slot = current else { return }
+        let minute = Int(now.timeIntervalSince(slot.day.date(minute: 0)) / 60) / 5 * 5
+        schedule("Start Next Block") { $0.setEnd(on: slot.day, slot.block.id, to: max(slot.start + Plan.shortest, minute)) }
     }
 
     func controlFocus(_ body: (inout Plan, Date) -> Void) {
@@ -148,6 +187,7 @@ final class Store {
         var next = plan
         body(&next)
         next.prune()
+        next.rehomeTasks(today: today, now: Date())
         plan = next
         registerUndo(name, before, replacingContent)
         save()
@@ -176,15 +216,43 @@ final class Store {
         if let id { selection = Selection(day: slot.day, id: id) }
     }
 
-    func delete(_ slot: Slot, everyDay: Bool) {
+    func delete(_ slot: Slot, _ scope: Scope?) {
         selection = nil
-        schedule("Delete Block") {
-            $0.delete(on: slot.day, slot.block.id, everyDay: everyDay, today: today)
-        }
+        let today = today
+        schedule("Delete Block", replacingContent: scope != nil) { $0.delete(on: slot.day, slot.block.id, scope, today: today) }
+    }
+
+    func addBlock(_ block: Block, length: Int, on day: Day, rule: Repeat?) {
+        let today = today
+        schedule("Add Block", replacingContent: true) { $0.addBlock(block, length: length, on: day, rule: rule, today: today) }
+        openTask = nil
+        selection = Selection(day: day, id: block.id)
+    }
+
+    func startDay() {
+        var next = plan
+        next.startDay(today, now: now)
+        guard next != plan else { return }
+        saveNow()
+        next.stamps = plan.stamps
+        next.stampQuietly(since: plan, fallback: today.date(minute: 0))
+        plan = next
+        saved = next
+        saveNow()
+    }
+
+    func replaceAll(with new: Plan) {
+        selection = nil
+        openTask = nil
+        undo.removeAllActions()
+        var next = new
+        next.stamps = plan.stamps
+        plan = next
+        saveNow()
     }
 
     private func snapshot(_ plan: Plan) -> Schedule {
-        Schedule(routine: plan.routine, days: plan.days.compactMapValues(\.blocks))
+        Schedule(routine: plan.routine, extras: plan.extras, days: plan.days.compactMapValues(\.blocks))
     }
 
     private func registerUndo(_ name: String, _ before: Schedule, _ replacingContent: Bool) {
@@ -205,12 +273,14 @@ final class Store {
             }
         }
         var restored = plan
+        let before = Plan(routine: old.routine, extras: old.extras)
         for key in Set(old.days.keys).union(plan.days.keys) {
             let live = plan.days[key]?.blocks
-            guard old.days[key] != nil || live != nil else { continue }
-            restored.days[key, default: DayRecord()].blocks = merge(old.days[key] ?? old.routine, live ?? plan.routine)
+            guard old.days[key] != nil || live != nil, let day = Day(key: key) else { continue }
+            restored.days[key, default: DayRecord()].blocks = merge(old.days[key] ?? before.base(on: day), live ?? plan.base(on: day))
         }
         restored.routine = merge(old.routine, plan.routine)
+        restored.extras = old.extras
         restored.prune()
         plan = restored
         save()
@@ -227,7 +297,8 @@ final class Store {
     func saveNow() {
         pendingSave?.cancel()
         pendingSave = nil
-        plan.savedAt = Date()
+        plan.stampChanges(since: saved, at: Date())
+        saved = plan
         do {
             let data = try Self.encoder.encode(plan)
             try data.write(to: file, options: .atomic)
@@ -245,63 +316,91 @@ final class Store {
     }()
 
     static let cloudDrive = URL.homeDirectory.appending(path: "Library/Mobile Documents/com~apple~CloudDocs")
-    private var cloudFile: URL { Self.cloudDrive.appending(path: "Tymbloc/tymbloc.json") }
+    private static let cloudFolder = (ProcessInfo.processInfo.environment["TYMBLOC_CLOUD"]
+        ?? ProcessInfo.processInfo.environment["TYMBLOC_DATA"].map { $0 + "/cloud" }).map { URL(fileURLWithPath: $0) }
+        ?? cloudDrive.appending(path: "Tymbloc")
+
+    private static let macName: String = {
+        if let name = UserDefaults.standard.string(forKey: "macID") { return name }
+        let name = UUID().uuidString
+        UserDefaults.standard.set(name, forKey: "macID")
+        return name
+    }()
+
+    private static var ownCloudFile: URL { cloudFolder.appending(path: "plan-\(macName).json") }
 
     func setCloud(_ on: Bool) {
-        cloudError = nil
-        if on, FileManager.default.fileExists(atPath: cloudFile.path) {
-            asksWhichPlan = true
-        } else {
-            turnCloud(on)
-        }
-    }
-
-    func useCloud(keepingThisMac: Bool) {
-        if !keepingThisMac {
-            saveNow()
-            plan.savedAt = .distantPast
-            usesCloud = true
-            syncFromCloud()
-            guard cloudError == nil else {
-                usesCloud = false
-                return
-            }
-        }
-        turnCloud(true)
-    }
-
-    private func turnCloud(_ on: Bool) {
         usesCloud = on
+        cloudError = nil
         UserDefaults.standard.set(on, forKey: "usesCloud")
-        if on { saveNow() }
+        if on { sync() }
     }
 
-    func syncFromCloud() {
-        guard usesCloud, pendingSave == nil, dragBase == nil else { return }
-        guard FileManager.default.fileExists(atPath: cloudFile.path) else {
-            try? FileManager.default.startDownloadingUbiquitousItem(at: cloudFile)
-            return
-        }
-        do {
-            let remote = try JSONDecoder().decode(Plan.self, from: Data(contentsOf: cloudFile))
-            cloudError = nil
-            if (remote.savedAt ?? .distantPast) > (plan.savedAt ?? .distantPast) {
-                plan = remote
-                undo.removeAllActions()
-                try Self.encoder.encode(plan).write(to: file, options: .atomic)
+    func sync() {
+        guard usesCloud, !isSyncing, dragBase == nil else { return }
+        isSyncing = true
+        let folder = Self.cloudFolder, own = Self.ownCloudFile.lastPathComponent
+        let local = attachments, names = plan.files
+        Task.detached {
+            let result = Result { try Self.readCloud(folder, except: own) }
+            if case .success(let others) = result {
+                Self.copyFiles(names.union(others.flatMap(\.files)), local, folder.appending(path: "Attachments"))
             }
-        } catch {
+            await MainActor.run { self.take(result, ownExists: FileManager.default.fileExists(atPath: folder.appending(path: own).path)) }
+        }
+    }
+
+    private nonisolated static func readCloud(_ folder: URL, except own: String) throws -> [Plan] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("plan-") && $0.pathExtension == "json" && $0.lastPathComponent != own }
+            .compactMap { try? JSONDecoder().decode(Plan.self, from: Data(contentsOf: $0)) }
+    }
+
+    private nonisolated static func copyFiles(_ names: Set<String>, _ here: URL, _ there: URL) {
+        let files = FileManager.default
+        guard !names.isEmpty else { return }
+        for folder in [here, there] { try? files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for name in names where name == (name as NSString).lastPathComponent {
+            let a = here.appending(path: name), b = there.appending(path: name)
+            if files.fileExists(atPath: a.path) {
+                if !files.fileExists(atPath: b.path) { try? files.copyItem(at: a, to: b) }
+            } else if files.fileExists(atPath: b.path) {
+                try? files.copyItem(at: b, to: a)
+            }
+        }
+    }
+
+    private func take(_ result: Result<[Plan], Error>, ownExists: Bool) {
+        isSyncing = false
+        switch result {
+        case .failure(let error):
             cloudError = error.localizedDescription
+        case .success(let others):
+            cloudError = nil
+            lastSync = Date()
+            guard dragBase == nil else { return }
+            if pendingSave != nil { saveNow() }
+            let merged = others.reduce(plan) { $0.merged(with: $1) }
+            if merged != plan {
+                plan = merged
+                saved = merged
+                undo.removeAllActions()
+                saveNow()
+            } else if !ownExists {
+                saveNow()
+            }
         }
     }
 
     private func writeCloud(_ data: Data) {
-        guard cloudError == nil else { return }
-        do {
-            try FileManager.default.createDirectory(at: cloudFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: cloudFile, options: .atomic)
-        } catch {
-            cloudError = error.localizedDescription
+        let target = Self.ownCloudFile
+        Task.detached {
+            let result = Result {
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: target, options: .atomic)
+            }
+            await MainActor.run { if case .failure(let error) = result { self.cloudError = error.localizedDescription } }
         }
     }
 }

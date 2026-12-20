@@ -19,6 +19,7 @@ struct InspectorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
+                Image(systemName: block.icon).foregroundStyle(store.tint(block))
                 Text(slot.day.short).foregroundStyle(.secondary)
                 Spacer()
                 CloseButton { store.selection = nil }
@@ -31,8 +32,8 @@ struct InspectorView: View {
                 }
                 .padding(16)
             }
-            Divider()
-            footer.padding(16)
+            Rectangle().fill(Color.line).frame(height: 1)
+            footer.padding(12)
         }
     }
 
@@ -43,26 +44,28 @@ struct InspectorView: View {
             .textFieldStyle(.plain)
             .font(.title2.bold())
         Picker("Type", selection: bind(\.kind)) {
-            Text("Deep work").tag(Kind.deepWork)
-            Text("Routine").tag(Kind.routine)
+            ForEach(Kind.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
         .labelsHidden()
-        VStack(spacing: 8) {
+        Form {
             TimeField(label: "Starts", minute: slot.start) { minute in
                 store.schedule("Change Time") { $0.setStart(on: slot.day, block.id, to: minute) }
             }
             TimeField(label: "Ends", minute: slot.end) { minute in
                 store.schedule("Change Time") { $0.setEnd(on: slot.day, block.id, to: minute) }
             }
-            HStack {
-                Text("Length")
-                Spacer()
-                Text(Wording.length(slot.end - slot.start)).monospacedDigit()
+            LabeledContent("Length") { Text(Wording.length(slot.end - slot.start)).monospacedDigit().foregroundStyle(.secondary) }
+            ProjectPicker(selection: bind(\.project))
+            RepeatPicker(rule: store.plan.rule(for: block.id, on: slot.day), day: slot.day) { rule in
+                let today = store.today
+                store.schedule("Change Repeat", replacingContent: true) { $0.setRule(rule, on: slot.day, block.id, today: today) }
             }
-            .foregroundStyle(.secondary)
         }
-        ProjectPicker(selection: bind(\.project))
+        .formStyle(.columns)
+        if block.kind.isWork, slot.startDate <= store.now {
+            field("How did it go?") { StatusButtons(slot: slot) }
+        }
         field("Tasks") {
             let tasks = store.plan.tasks(on: slot.day, block: block.id)
             VStack(alignment: .leading, spacing: 8) {
@@ -70,9 +73,7 @@ struct InspectorView: View {
                 AddTaskField(slot: slot)
             }
         }
-        field("Note for \(slot.day.short)") {
-            NoteField(slot: slot, prompt: "Only kept on this day", lines: 3...10)
-        }
+        field("Notes for \(slot.day.short)") { BlockLog(slot: slot) }
         field("Description") {
             area(text: bind(\.detail), prompt: "Optional", lines: 1...6)
         }
@@ -80,9 +81,9 @@ struct InspectorView: View {
             HStack(alignment: .top, spacing: 6) {
                 area(text: bind(\.message), prompt: "It's time for \(Wording.name(block))", lines: 1...4)
                 Button { actions.preview(store.plan.speech(slot, minutes: 5)) } label: {
-                    Image(systemName: "play.fill").frame(width: 22, height: 30)
+                    Image(systemName: "play.fill")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(IconButtonStyle())
                 .help("Hear it")
                 .accessibilityLabel("Hear the reminder")
             }
@@ -94,35 +95,35 @@ struct InspectorView: View {
             if store.plan.isChanged(on: slot.day, block.id) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Changed for this day only.").foregroundStyle(.secondary)
-                    Button {
-                        store.schedule("Use Every Day", replacingContent: true) {
-                            $0.useEveryDay(from: slot.day, block.id, today: store.today)
-                        }
-                    } label: {
-                        Text("Use Every Day").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.deep)
-                    .controlSize(.large)
+                    Button("Use From Now On") { apply(.future) }.buttonStyle(StrongButtonStyle(wide: true))
+                    Button("Use on All Days, Past Too") { apply(.all) }.buttonStyle(SoftButtonStyle(wide: true))
                 }
             }
             HStack {
-                Button("Split in Two") { store.add(after: slot) }
+                Button { store.add(after: slot) } label: { Label("Split in Two", systemImage: "square.split.1x2") }
+                    .buttonStyle(SoftButtonStyle())
                     .disabled(slot.end - slot.start < Plan.shortest * 2)
                     .help("Make a new block from the second half of this one")
                 Spacer()
-                Button("Delete…", role: .destructive) { confirmsDelete = true }
+                Button { confirmsDelete = true } label: { Image(systemName: "trash") }
+                    .buttonStyle(IconButtonStyle()).help("Delete").accessibilityLabel("Delete")
                     .disabled(store.plan.blocks(on: slot.day).count < 2)
             }
         }
         .confirmationDialog("Delete \(Wording.name(block))?", isPresented: $confirmsDelete) {
-            Button("Delete Only on \(slot.day.short)") { store.delete(slot, everyDay: false) }
-            Button("Delete Every Day", role: .destructive) { store.delete(slot, everyDay: true) }
+            Button("Delete Only on \(slot.day.short)") { store.delete(slot, nil) }
+            Button("Delete From Now On", role: .destructive) { store.delete(slot, .future) }
+            Button("Delete on All Days, Past Too", role: .destructive) { store.delete(slot, .all) }
             Button("Cancel", role: .cancel) {}
         } message: {
             let isFirst = store.plan.blocks(on: slot.day).first?.id == block.id
             Text("The block \(isFirst ? "after" : "before") it takes over the time.")
         }
+    }
+
+    private func apply(_ scope: Scope) {
+        let today = store.today
+        store.schedule("Change Repeating Block", replacingContent: true) { $0.apply(from: slot.day, block.id, scope, today: today) }
     }
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {
@@ -137,12 +138,11 @@ struct InspectorView: View {
             .labelsHidden()
             .textFieldStyle(.plain)
             .lineLimit(lines)
-            .padding(8)
-            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 7))
+            .fieldBox()
     }
 }
 
-private struct TimeField: View {
+struct TimeField: View {
     let label: String
     let minute: Int
     let commit: (Int) -> Void
@@ -150,20 +150,20 @@ private struct TimeField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(label)
-            Spacer()
-            TextField(label, text: $text)
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 92)
-                .focused($focused)
-                .onSubmit { focused = false }
-                .onChange(of: focused) { if !focused { apply() } }
-            Stepper(label) { commit(minute + 5) } onDecrement: { commit(minute - 5) }
-                .labelsHidden()
+        LabeledContent(label) {
+            HStack(spacing: 6) {
+                TextField(label, text: $text)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 92)
+                    .focused($focused)
+                    .onSubmit { focused = false }
+                    .onChange(of: focused) { if !focused { apply() } }
+                Stepper(label) { commit(minute + 5) } onDecrement: { commit(minute - 5) }
+                    .labelsHidden()
+            }
         }
         .onAppear { text = Wording.clock(minute) }
         .onChange(of: minute) { text = Wording.clock(minute) }

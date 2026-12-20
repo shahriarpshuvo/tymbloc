@@ -1,6 +1,51 @@
 import Foundation
 
+public struct BoardList: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var stage: Stage
+
+    public init(id: String = UUID().uuidString, name: String, stage: Stage) {
+        self.id = id
+        self.name = name
+        self.stage = stage
+    }
+
+    public static let usual = [
+        BoardList(id: "todo", name: "To Do", stage: .todo),
+        BoardList(id: "doing", name: "Doing", stage: .doing),
+        BoardList(id: "done", name: "Done", stage: .done),
+    ]
+}
+
 public struct Project: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var color: Int
+    public var parent: String?
+    public var lists = BoardList.usual
+    public var order = 0.0
+
+    public init(id: String = UUID().uuidString, name: String, color: Int, parent: String? = nil, order: Double = 0) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.parent = parent
+        self.order = order
+    }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try box.decode(String.self, forKey: .id)
+        name = try box.decode(String.self, forKey: .name)
+        color = try box.decode(Int.self, forKey: .color)
+        parent = try box.decodeIfPresent(String.self, forKey: .parent)
+        lists = try box.decodeIfPresent([BoardList].self, forKey: .lists) ?? BoardList.usual
+        order = try box.decodeIfPresent(Double.self, forKey: .order) ?? 0
+    }
+}
+
+public struct Tag: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var color: Int
@@ -12,16 +57,8 @@ public struct Project: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public struct Subtask: Codable, Equatable, Identifiable, Sendable {
-    public var id: String
-    public var title: String
-    public var done: Bool
-
-    public init(title: String, done: Bool = false) {
-        id = UUID().uuidString
-        self.title = title
-        self.done = done
-    }
+public enum Priority: String, Codable, CaseIterable, Sendable {
+    case high, medium, low
 }
 
 public enum Stage: String, Codable, CaseIterable, Sendable {
@@ -32,18 +69,68 @@ public enum Column: String, CaseIterable, Sendable {
     case brainDump, planned, doing, done
 }
 
+public struct Entry: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        case task, reminder, event, note
+        public static let plain: [Kind] = [.task, .event, .note]
+        public var next: Kind { self == .task ? .event : self == .event ? .note : .task }
+    }
+
+    public var id = UUID().uuidString
+    public var kind: Kind
+    public var text: String
+    public var done = false
+    public var important = false
+    public var at: Date
+    public var file: String?
+    public var seconds: Int?
+    public var time: Int?
+    public var link: String?
+
+    public init(_ kind: Kind, _ text: String, done: Bool = false, important: Bool = false, at: Date = Date()) {
+        self.kind = kind
+        self.text = text
+        self.done = done
+        self.important = important
+        self.at = at
+    }
+
+    public static func parse(_ line: String, usual: Kind, at: Date = Date()) -> Entry? {
+        var text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        var kind = usual, important = false
+        for _ in 0..<2 {
+            guard let found = Mark.read(text + " ") else { break }
+            text = found.rest
+            kind = found.mark.kind ?? kind
+            important = important || found.mark.important
+        }
+        return text.isEmpty ? nil : Entry(kind, text, important: important, at: at)
+    }
+
+    public static func notes(_ text: String, at: Date = Date()) -> [Entry] {
+        text.split(separator: "\n").enumerated().compactMap { i, line in
+            let clean = line.trimmingCharacters(in: .whitespaces)
+            return clean.isEmpty ? nil : Entry(.note, clean, at: at.addingTimeInterval(Double(i) / 1000))
+        }
+    }
+}
+
 public struct Todo: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String
-    public var note = ""
     public var project: String?
+    public var list: String?
+    public var tags: [String] = []
+    public var priority: Priority?
     public var day: String?
     public var block: String?
     public var minutes: Int?
-    public var subtasks: [Subtask] = []
+    public var log: [Entry] = []
     public var stage = Stage.todo
     public var doneAt: Date?
     public var created: Date
+    public var order: Double
+    public var series: String?
 
     public init(title: String, project: String? = nil, day: String? = nil, block: String? = nil, minutes: Int? = nil, created: Date = Date()) {
         id = UUID().uuidString
@@ -53,6 +140,38 @@ public struct Todo: Codable, Equatable, Identifiable, Sendable {
         self.block = block
         self.minutes = minutes
         self.created = created
+        order = created.timeIntervalSinceReferenceDate
+    }
+
+    private struct OldStep: Decodable {
+        let title: String
+        let done: Bool
+    }
+
+    private enum OldKeys: String, CodingKey { case note, subtasks }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try box.decode(String.self, forKey: .id)
+        title = try box.decode(String.self, forKey: .title)
+        project = try box.decodeIfPresent(String.self, forKey: .project)
+        list = try box.decodeIfPresent(String.self, forKey: .list)
+        tags = try box.decodeIfPresent([String].self, forKey: .tags) ?? []
+        priority = try box.decodeIfPresent(Priority.self, forKey: .priority)
+        day = try box.decodeIfPresent(String.self, forKey: .day)
+        block = try box.decodeIfPresent(String.self, forKey: .block)
+        minutes = try box.decodeIfPresent(Int.self, forKey: .minutes)
+        stage = try box.decodeIfPresent(Stage.self, forKey: .stage) ?? .todo
+        doneAt = try box.decodeIfPresent(Date.self, forKey: .doneAt)
+        created = try box.decode(Date.self, forKey: .created)
+        order = try box.decodeIfPresent(Double.self, forKey: .order) ?? created.timeIntervalSinceReferenceDate
+        series = try box.decodeIfPresent(String.self, forKey: .series)
+        log = try box.decodeIfPresent([Entry].self, forKey: .log) ?? []
+        let old = try decoder.container(keyedBy: OldKeys.self)
+        for (i, step) in (try old.decodeIfPresent([OldStep].self, forKey: .subtasks) ?? []).enumerated() {
+            log.append(Entry(.task, step.title, done: step.done, at: created.addingTimeInterval(Double(i) / 1000)))
+        }
+        log += Entry.notes(try old.decodeIfPresent(String.self, forKey: .note) ?? "", at: created.addingTimeInterval(1))
     }
 
     public var column: Column {
@@ -62,16 +181,33 @@ public struct Todo: Codable, Equatable, Identifiable, Sendable {
         case .todo: day == nil ? .brainDump : .planned
         }
     }
+
+    public var steps: [Entry] { log.filter { $0.kind == .task } }
+}
+
+public struct Series: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var task: Todo
+    public var rule: Repeat
+    public var last: String?
+
+    public init(id: String = UUID().uuidString, task: Todo, rule: Repeat, last: String?) {
+        self.id = id
+        self.task = task
+        self.rule = rule
+        self.last = last
+    }
 }
 
 public struct Session: Codable, Equatable, Identifiable, Sendable {
-    public var id = UUID().uuidString
+    public var id: String
     public var task: String?
     public var project: String?
     public var start: Date
     public var seconds: Int
 
-    public init(task: String? = nil, project: String? = nil, start: Date, seconds: Int) {
+    public init(id: String = UUID().uuidString, task: String? = nil, project: String? = nil, start: Date, seconds: Int) {
+        self.id = id
         self.task = task
         self.project = project
         self.start = start
@@ -80,6 +216,7 @@ public struct Session: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct FocusTimer: Codable, Equatable, Sendable {
+    public var id: String? = UUID().uuidString
     public var title: String
     public var task: String?
     public var project: String?
@@ -99,6 +236,18 @@ public struct FocusTimer: Codable, Equatable, Sendable {
 }
 
 extension Plan {
+    public static let journal = "journal"
+
+    public func journal(on day: Day) -> [Entry] { log(on: day, Self.journal) }
+
+    public var journalDays: [Day] {
+        days.filter { $0.value.logs[Self.journal] != nil }.keys.compactMap(Day.init(key:)).sorted(by: >)
+    }
+
+    public var files: Set<String> {
+        Set(days.values.flatMap { $0.logs.values.flatMap { $0 } }.compactMap(\.file) + tasks.flatMap(\.log).compactMap(\.file))
+    }
+
     public func project(_ id: String?) -> Project? {
         projects.first { $0.id == id }
     }
@@ -108,12 +257,12 @@ extension Plan {
     }
 
     public func tasks(on day: Day, block id: String) -> [Todo] {
-        tasks.filter { $0.day == day.key && $0.block == id }
+        tasks.filter { $0.day == day.key && $0.block == id }.sorted { $0.order < $1.order }
     }
 
     public func tasks(in column: Column, today: Day) -> [Todo] {
         let found = tasks.filter { $0.column == column }
-        guard column == .done else { return found }
+        guard column == .done else { return found.sorted { $0.order < $1.order } }
         let oldest = today.adding(-7).date(minute: 0)
         return found.filter { ($0.doneAt ?? $0.created) > oldest }.sorted { ($0.doneAt ?? $0.created) > ($1.doneAt ?? $1.created) }
     }
@@ -125,9 +274,87 @@ extension Plan {
         if let found = projects.first(where: { $0.id == clean || Self.simplified($0.name) == key }) { return found.id }
         let used = projects.map(\.color)
         let color = (0..<8).min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count } ?? 0
-        let project = Project(name: clean, color: color)
+        let project = Project(name: clean, color: color, order: (projects.map(\.order).max() ?? 0) + 1)
         projects.append(project)
         return project.id
+    }
+
+    public mutating func tagID(named name: String) -> String? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines), key = Self.simplified(clean)
+        guard !key.isEmpty else { return nil }
+        if let found = tags.first(where: { $0.id == clean || Self.simplified($0.name) == key }) { return found.id }
+        let tag = Tag(name: clean, color: (tags.count + 4) % 8)
+        tags.append(tag)
+        return tag.id
+    }
+
+    public func children(of id: String?) -> [Project] {
+        projects.filter { $0.parent == id && (id != nil || $0.parent == nil) }.sorted { ($0.order, $0.name) < ($1.order, $1.name) }
+    }
+
+    public var projectTree: [(project: Project, depth: Int)] {
+        var result: [(Project, Int)] = []
+        func add(_ parent: String?, _ depth: Int) {
+            for project in children(of: parent) where !result.contains(where: { $0.0.id == project.id }) {
+                result.append((project, depth))
+                add(project.id, depth + 1)
+            }
+        }
+        add(nil, 0)
+        for project in projects where !result.contains(where: { $0.0.id == project.id }) { result.append((project, 0)) }
+        return result
+    }
+
+    public func family(of id: String) -> Set<String> {
+        var found: Set<String> = [id], queue = [id]
+        while let next = queue.popLast() {
+            for child in projects where child.parent == next && found.insert(child.id).inserted { queue.append(child.id) }
+        }
+        return found
+    }
+
+    public mutating func setParent(_ parent: String?, of id: String) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        if let parent, family(of: id).contains(parent) { return }
+        projects[i].parent = parent
+    }
+
+    public func listID(of task: Todo, in project: Project) -> String? {
+        if let list = project.lists.first(where: { $0.id == task.list }), list.stage == task.stage { return list.id }
+        return (project.lists.first { $0.stage == task.stage } ?? project.lists.last)?.id
+    }
+
+    public func tasks(in list: BoardList, of project: Project) -> [Todo] {
+        let family = family(of: project.id)
+        return tasks.filter { $0.project.map(family.contains) ?? false && listID(of: $0, in: project) == list.id }
+            .sorted { $0.order < $1.order }
+    }
+
+    public mutating func move(_ id: String, to list: BoardList, today: Day, now: Date) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[i].list = list.id
+        switch list.stage {
+        case .todo: setStage(.todo, id, now: now)
+        case .doing: move(id, to: .doing, today: today, now: now)
+        case .done: setStage(.done, id, now: now)
+        }
+    }
+
+    public mutating func put(_ id: String, before other: String?, among ids: [String]) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let rest = ids.filter { $0 != id }.compactMap { task($0)?.order }.sorted()
+        guard let target = other.flatMap({ task($0)?.order }), other != id else {
+            if let last = rest.last, other == nil { tasks[i].order = last + 1 }
+            return
+        }
+        let previous = rest.last { $0 < target }
+        tasks[i].order = previous.map { ($0 + target) / 2 } ?? target - 1
+    }
+
+    public mutating func deleteList(_ list: String, of project: String) {
+        guard let i = projects.firstIndex(where: { $0.id == project }), let old = projects[i].lists.first(where: { $0.id == list }),
+              projects[i].lists.filter({ $0.stage == old.stage }).count > 1 else { return }
+        projects[i].lists.removeAll { $0.id == list }
     }
 
     static func simplified(_ text: String) -> String {
@@ -135,13 +362,17 @@ extension Plan {
     }
 
     public mutating func quickAdd(_ text: String, day: Day? = nil, block: String? = nil, now: Date = Date()) -> Todo? {
-        var words: [Substring] = [], project: String?, minutes: Int?
+        var words: [Substring] = [], project: String?, minutes: Int?, tags: [String] = [], priority: Priority?
         for word in text.split(whereSeparator: \.isWhitespace) {
             if word.hasPrefix("#"), word.count > 1 {
                 let tag = Self.simplified(String(word))
                 project = projects.first { Self.simplified($0.name) == tag }?.id
                     ?? projects.first { Self.simplified($0.name).hasPrefix(tag) }?.id
                     ?? projectID(named: String(word.dropFirst()).replacingOccurrences(of: "-", with: " "))
+            } else if word.hasPrefix("@"), word.count > 1 {
+                if let id = tagID(named: String(word.dropFirst()).replacingOccurrences(of: "-", with: " ")) { tags.append(id) }
+            } else if let level = ["!!!": Priority.high, "!!": .medium, "!": .low][word] {
+                priority = level
             } else if let match = word.lowercased().wholeMatch(of: #/(\d{1,3})(m|min|h)/#), let count = Int(match.1) {
                 minutes = match.2 == "h" ? count * 60 : count
             } else {
@@ -150,16 +381,24 @@ extension Plan {
         }
         guard !words.isEmpty else { return nil }
         if project == nil, let day, let block { project = slot(on: day, block)?.block.project }
-        let task = Todo(title: words.joined(separator: " "), project: project, day: day?.key, block: block, minutes: minutes, created: now)
+        var task = Todo(title: words.joined(separator: " "), project: project, day: day?.key, block: block, minutes: minutes, created: now)
+        task.tags = tags
+        task.priority = priority
         tasks.append(task)
         return task
     }
 
     public func nextBlock(for project: String?, on day: Day, after now: Date) -> Slot? {
         let open = slots(on: day).filter { $0.endDate > now }
-        return open.first { project != nil && $0.block.project == project }
+        var line: [String] = [], next = project
+        while let id = next, !line.contains(id) {
+            line.append(id)
+            next = self.project(id)?.parent
+        }
+        return line.lazy.compactMap { id in open.first { $0.block.project == id } }.first
             ?? open.first { $0.block.kind == .deepWork && $0.block.project == nil }
             ?? open.first { $0.block.kind == .deepWork }
+            ?? open.first { $0.block.kind.isWork }
     }
 
     public mutating func place(_ id: String, on day: Day?, block: String? = nil, now: Date) {
@@ -192,19 +431,100 @@ extension Plan {
         }
     }
 
-    public mutating func returnUnfinished(before today: Day) {
-        for i in tasks.indices where tasks[i].stage != .done {
-            guard let day = tasks[i].day, day < today.key else { continue }
+    public mutating func rehomeTasks(today: Day, now: Date) {
+        for task in tasks where task.stage != .done {
+            guard let day = task.day.flatMap(Day.init(key:)), day >= today, let block = task.block, slot(on: day, block) == nil else { continue }
+            place(task.id, on: day, now: now)
+        }
+    }
+
+    public mutating func startDay(_ today: Day, now: Date) {
+        for task in tasks where task.stage != .done && (task.day.map { $0 < today.key } ?? false) {
+            let touched = secondsSpent(on: task.id) > 0 || task.log.contains { $0.done }
+            if task.series != nil, !touched {
+                tasks.removeAll { $0.id == task.id }
+                continue
+            }
+            let i = tasks.firstIndex { $0.id == task.id }!
             tasks[i].day = nil
             tasks[i].block = nil
             tasks[i].stage = .todo
         }
+        for i in series.indices where series[i].rule.matches(today) && series[i].last ?? "" < today.key {
+            series[i].last = today.key
+            let id = "\(series[i].id)-\(today.key)"
+            guard !tasks.contains(where: { $0.id == id }) else { continue }
+            var copy = fresh(series[i].task, now: now)
+            copy.id = id
+            copy.series = series[i].id
+            copy.day = today.key
+            if copy.block.flatMap({ slot(on: today, $0) }) == nil { copy.block = nextBlock(for: copy.project, on: today, after: now)?.block.id }
+            tasks.append(copy)
+        }
+    }
+
+    private func fresh(_ task: Todo, now: Date) -> Todo {
+        var copy = task
+        copy.stage = .todo
+        copy.list = nil
+        copy.doneAt = nil
+        copy.created = now
+        copy.log = task.log.filter { $0.kind == .task }.enumerated().map { i, entry in
+            Entry(.task, entry.text, important: entry.important, at: now.addingTimeInterval(Double(i) / 1000))
+        }
+        return copy
+    }
+
+    public func coming(on day: Day, block id: String, today: Day) -> [Series] {
+        guard day > today else { return [] }
+        return series.filter { $0.task.block == id && $0.rule.matches(day) && $0.last ?? "" < day.key }
+    }
+
+    public mutating func setRule(_ rule: Repeat?, task id: String, today: Day, now: Date) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let old = tasks[i].series
+        guard let rule else {
+            series.removeAll { $0.id == old }
+            for j in tasks.indices where old != nil && tasks[j].series == old { tasks[j].series = nil }
+            return
+        }
+        if let j = series.firstIndex(where: { $0.id == old }) {
+            series[j].rule = rule
+            return
+        }
+        if tasks[i].day == nil { place(id, on: today, now: now) }
+        let new = Series(task: tasks[i], rule: rule, last: max(tasks[i].day ?? today.key, today.key))
+        series.append(new)
+        tasks[i].series = new.id
+    }
+
+    public func differsFromSeries(_ task: Todo) -> Bool {
+        guard let usual = series.first(where: { $0.id == task.series })?.task else { return false }
+        return usual.title != task.title || usual.project != task.project || usual.tags != task.tags || usual.priority != task.priority
+            || usual.block != task.block || usual.minutes != task.minutes
+            || usual.steps.map(\.text) != task.steps.map(\.text)
+    }
+
+    public mutating func updateSeries(from id: String) {
+        guard let task = task(id), let i = series.firstIndex(where: { $0.id == task.series }) else { return }
+        series[i].task = task
+    }
+
+    public mutating func deleteSeries(_ id: String?, keeping: String? = nil) {
+        guard let id else { return }
+        series.removeAll { $0.id == id }
+        tasks.removeAll { $0.series == id && $0.stage != .done && $0.id != keeping }
+        for i in tasks.indices where tasks[i].series == id { tasks[i].series = nil }
     }
 
     public mutating func deleteProject(_ id: String) {
+        let parent = project(id)?.parent
         projects.removeAll { $0.id == id }
+        for i in projects.indices where projects[i].parent == id { projects[i].parent = parent }
         for i in tasks.indices where tasks[i].project == id { tasks[i].project = nil }
+        for i in series.indices where series[i].task.project == id { series[i].task.project = nil }
         for i in routine.indices where routine[i].project == id { routine[i].project = nil }
+        for i in extras.indices where extras[i].block.project == id { extras[i].block.project = nil }
         for key in days.keys {
             for i in days[key]?.blocks?.indices ?? 0..<0 where days[key]?.blocks?[i].project == id {
                 days[key]?.blocks?[i].project = nil
@@ -212,15 +532,20 @@ extension Plan {
         }
     }
 
-    public mutating func startFocus(task id: String? = nil, now: Date) {
+    public mutating func deleteTag(_ id: String) {
+        tags.removeAll { $0.id == id }
+        for i in tasks.indices { tasks[i].tags.removeAll { $0 == id } }
+        for i in series.indices { series[i].task.tags.removeAll { $0 == id } }
+    }
+
+    public mutating func startFocus(task id: String? = nil, minutes: Int? = nil, now: Date) {
         stopFocus(now: now)
-        let minutes = preferences.focusMinutes
+        let minutes = minutes ?? preferences.focusMinutes
         if let task = task(id) {
             timer = FocusTimer(title: task.title, task: task.id, project: task.project, isBreak: false, length: minutes * 60, began: now, resumed: now)
             if task.stage == .todo { setStage(.doing, task.id, now: now) }
         } else {
-            let block = slot(at: now)?.block
-            timer = FocusTimer(title: block.map(Wording.name) ?? "Focus", project: block?.project, isBreak: false, length: minutes * 60, began: now, resumed: now)
+            timer = FocusTimer(title: "Focus", project: slot(at: now)?.block.project, isBreak: false, length: minutes * 60, began: now, resumed: now)
         }
     }
 
@@ -235,12 +560,16 @@ extension Plan {
         timer = current
     }
 
+    public mutating func extendFocus(by minutes: Int) {
+        timer?.length += minutes * 60
+    }
+
     public mutating func stopFocus(now: Date) {
         guard let current = timer else { return }
         timer = nil
         let seconds = Int(current.elapsed(at: now))
         guard !current.isBreak, seconds >= 60 else { return }
-        sessions.append(Session(task: current.task, project: current.project, start: current.began, seconds: seconds))
+        sessions.append(Session(id: current.id ?? UUID().uuidString, task: current.task, project: current.project, start: current.began, seconds: seconds))
     }
 
     public mutating func finishFocus(now: Date) -> FocusTimer? {
@@ -257,63 +586,22 @@ extension Plan {
     }
 
     public func summary(_ slot: Slot) -> String {
-        let open = tasks(on: slot.day, block: slot.block.id).map(\.title)
+        let today = logicalDay(Date())
+        let open = tasks(on: slot.day, block: slot.block.id).map(\.title) + coming(on: slot.day, block: slot.block.id, today: today).map(\.task.title)
         if !open.isEmpty { return open.joined(separator: ", ") }
         return [project(slot.block.project)?.name, slot.block.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     public func speech(_ slot: Slot, minutes: Int) -> String {
         let open = tasks(on: slot.day, block: slot.block.id).filter { $0.stage != .done }.map(\.title)
-        let name = slot.block.kind == .deepWork ? project(slot.block.project)?.name : nil
+        let name = slot.block.kind.isWork ? project(slot.block.project)?.name : nil
         return Wording.speech(slot.block, minutes: minutes, extra: open.isEmpty ? name : open.joined(separator: ", "))
-    }
-}
-
-public struct DayStat: Equatable, Sendable {
-    public var seconds = 0
-    public var done = 0
-    public init() {}
-    public var score: Int { done + Int((Double(seconds) / 1500).rounded(.up)) }
-    public var level: Int {
-        switch score {
-        case 0: 0
-        case 1...2: 1
-        case 3...5: 2
-        case 6...8: 3
-        default: 4
-        }
     }
 }
 
 extension Plan {
     public func logicalDay(_ date: Date) -> Day {
         Day(date.addingTimeInterval(Double(-routine[0].start * 60)))
-    }
-
-    public func stats() -> [Day: DayStat] {
-        var result: [Day: DayStat] = [:]
-        for session in sessions { result[logicalDay(session.start), default: DayStat()].seconds += session.seconds }
-        for task in tasks {
-            if let date = task.doneAt { result[logicalDay(date), default: DayStat()].done += 1 }
-        }
-        return result
-    }
-
-    public func streak(today: Day) -> (current: Int, best: Int) {
-        let active = stats().filter { $0.value.score > 0 }.keys
-        guard var day = active.min() else { return (0, 0) }
-        let set = Set(active)
-        var run = 0, best = 0
-        while day <= today {
-            if set.contains(day) {
-                run += 1
-            } else if day != today, !isOff(day) {
-                run = 0
-            }
-            best = max(best, run)
-            day = day.adding(1)
-        }
-        return (run, best)
     }
 
     public func secondsByProject(since day: Day) -> [(project: Project?, seconds: Int)] {

@@ -6,15 +6,15 @@ A personal planner for macOS that lives in the menu bar. It shows the time block
 
 ## What it does
 
-- **Menu bar:** the current block and the time left, or your focus timer. Click it for what is now, what is next, and your tasks.
-- **Reminders:** a notification and a spoken message before each block, as many as you like.
-- **Calendar:** day and week views. Drag a block or its edges, and the blocks around it adjust so the day never has gaps or overlaps.
-- **Brain Dump:** type a thought, then drag it onto a block when you are ready to do it.
-- **Board:** planned, doing and done, filtered by project.
-- **Tasks:** project, estimate, subtasks, notes and time spent.
-- **Focus timer:** 25 minutes of focus and a 5 minute break. The time is saved to the task.
-- **Progress:** your streak, a heat map of every day, and focus time by project.
-- **Assistant:** write everything on your mind, and Claude turns it into tasks in your blocks.
+- **Menu bar:** the first word of the current block and the time left, such as `Deep, 42m`, or your focus timer. Click it to start the timer, see the tasks of this block, or add one.
+- **Calendar:** Day, 3 Days, Week and Month. Drag a block or its edges, and the blocks around it adjust so the day never has gaps or overlaps.
+- **Repeating:** a block or a task can happen once, every day, on chosen weekdays, every 2 weeks or monthly. An extra block takes its time from the blocks it lands on, and your routine returns on the other days.
+- **Boards:** one board for everything, and one for each project with its own lists. Projects can have sub-projects. Filter by tag and priority.
+- **Inbox:** dump thoughts in the sidebar and drag them onto a block, or let the assistant plan them.
+- **Journal:** one Bullet Journal page for each day. Type `/` or `[` to choose a task, reminder, event, note, voice note or file. Tasks become real tasks, events show on the calendar, and reminders are spoken at their time.
+- **Focus timer:** 1 hour of focus and a 15 minute break by default. Time is saved to the task and its project.
+- **Streak:** set a daily deep work target, 8 hours by default. Focus time inside a block counts by itself, and finishing all tasks of a block marks it done. Otherwise Tymbloc asks once when the block ends: Done, Partly or Missed. A day counts when its deep work reaches the target.
+- **Assistant:** type a list of thoughts and it plans them into your blocks. Works with Claude, OpenAI, or any service with an OpenAI-style API.
 
 ![The board](docs/board.png)
 
@@ -34,11 +34,22 @@ This builds the app, puts it in Applications and opens it.
 
 ## Type tasks quickly
 
-Add `#project` and a time to any task: `Fix the login page #product 30m`.
+Add `#project`, `@tag`, a priority and a time to any task: `Fix the login page #product @bug !!! 30m`. One `!` is low, two is medium, three is high.
+
+## Journal shortcuts
+
+| Type | To get |
+| --- | --- |
+| `/` or `[` | A menu with every option |
+| `[] ` or `. ` | Task |
+| `[r] ` | Reminder, such as `[r] Call Sam at 5 PM` or `[r] Stretch in 20 minutes` |
+| `[e] ` or `o ` | Event |
+| `- ` | Note |
+| `* ` | Important |
 
 ## The assistant
 
-Open Settings, Assistant, and paste a Claude API key or import `ANTHROPIC_API_KEY` from your shell. The key is kept in your Keychain. Without a key, each line you type becomes a task in Brain Dump.
+Open Ask in the sidebar, choose Claude, OpenAI or another service, and paste an API key. The key is kept in your Keychain. Without one, each line you type becomes a task in Brain Dump.
 
 ## Use it from Claude Code
 
@@ -54,9 +65,11 @@ Tymbloc speaks with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open
 
 ## Your data
 
-There is no account and no server. Your plan is in `~/Library/Application Support/Tymbloc/tymbloc.json`. You can keep a copy in iCloud Drive to sync your Macs. The newest change wins, so avoid editing on two Macs at the same moment.
+There is no account and no server. Your plan is in `~/Library/Application Support/Tymbloc/tymbloc.json`.
 
-Tymbloc goes online only to download the voice model once, and to reach Claude when you use the assistant.
+To sync your Macs, install Tymbloc on each one and sign in to the same Apple Account. Sync through iCloud Drive is on by default, and you can turn it off in Settings. Every Mac keeps its own file in iCloud Drive and merges the others about once a minute. Tasks, notes, recordings, files, projects, tags and days merge one by one, so work from two Macs is kept. If the same item was changed on both, the newer change wins. Your API key is not synced.
+
+Tymbloc goes online only to download the voice model once, and to reach your chosen AI service when you use the assistant.
 
 To see Google Calendar events beside your blocks, add your Google account in System Settings, Internet Accounts, and turn on "Show events from the Calendar app".
 

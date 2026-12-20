@@ -77,7 +77,7 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
     plan.setEnd(on: day, "deep-1", to: 945)
     #expect(plan.isChanged(on: day, "deep-1"))
     #expect(plan.slot(on: day.adding(1), "deep-1")?.block.detail == "")
-    plan.useEveryDay(from: day, "deep-1", today: day)
+    plan.apply(from: day, "deep-1", .future, today: day)
     #expect(plan.slot(on: day.adding(1), "deep-1")?.block.detail == "Landing page")
     #expect(plan.slot(on: day.adding(1), "asr")?.start == 945)
     #expect(!plan.isChanged(on: day, "deep-1"))
@@ -89,7 +89,7 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
     let later = day.adding(3)
     plan.update(on: later, "deep-5") { $0.detail = "Ship billing" }
     plan.update(on: day, "asr") { $0.title = "Asr prayer" }
-    plan.useEveryDay(from: day, "asr", today: day)
+    plan.apply(from: day, "asr", .future, today: day)
     #expect(plan.slot(on: later, "asr")?.block.title == "Asr prayer")
     #expect(plan.slot(on: later, "deep-5")?.block.detail == "Ship billing")
 }
@@ -99,11 +99,11 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
     let id = plan.split(on: day, "maghrib")!
     #expect(plan.slot(on: day, id)?.start == 1080)
     #expect(plan.slot(on: day, id)?.end == 1140)
-    plan.useEveryDay(from: day, id, today: day)
+    plan.apply(from: day, id, .future, today: day)
     #expect(plan.slot(on: day.adding(1), id)?.start == 1080)
-    plan.delete(on: day, id, everyDay: true, today: day)
+    plan.delete(on: day, id, .future, today: day)
     #expect(plan.routine == Plan.starterRoutine)
-    plan.delete(on: day, "fajr", everyDay: false, today: day)
+    plan.delete(on: day, "fajr", nil, today: day)
     #expect(plan.slots(on: day)[0].block.id == "sleep")
     #expect(plan.slots(on: day)[0].start == 330)
     expectWhole(plan, around: day)
@@ -114,11 +114,11 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
 @Test func pastNotesKeepTheirBlocks() {
     var plan = Plan()
     let past = day.adding(-4)
-    plan.setNote("Good session", on: past, "deep-2")
-    plan.delete(on: day, "deep-2", everyDay: true, today: day)
+    plan.setLog([Entry(.note, "Good session")], on: past, "deep-2")
+    plan.delete(on: day, "deep-2", .future, today: day)
     #expect(plan.slot(on: past, "deep-2") != nil)
     #expect(plan.slot(on: day, "deep-2") == nil)
-    #expect(plan.note(on: past, "deep-2") == "Good session")
+    #expect(plan.log(on: past, "deep-2").map(\.text) == ["Good session"])
 }
 
 @Test func alertsFireOncePerLeadTime() {
@@ -169,7 +169,12 @@ private func expectWhole(_ plan: Plan, around day: Day, sourceLocation: SourceLo
 
 @Test func savedPlanReloads() throws {
     var plan = Plan()
-    plan.setNote("x", on: day, "deep-1")
+    plan.setLog([Entry(.note, "x")], on: day, "deep-1")
     plan.setEnd(on: day, "deep-1", to: 940)
     #expect(try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(plan)) == plan)
+}
+
+@Test func shortNames() {
+    #expect(Wording.short(Block(kind: .deepWork, title: "Deep Work 5", start: 0)) == "Deep")
+    #expect(Wording.short(Block(kind: .routine, title: "Sleep", start: 0)) == "Sleep")
 }

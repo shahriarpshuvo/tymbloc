@@ -39,15 +39,18 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     let open = plan.quickAdd("Open", day: day, block: "deep-1")!.id
     let done = plan.quickAdd("Done", day: day, block: "deep-1")!.id
     plan.setStage(.done, done, now: at(900))
-    plan.returnUnfinished(before: day)
+    plan.startDay(day, now: at(900))
     #expect(plan.task(open)?.day == day.key)
-    plan.returnUnfinished(before: day.adding(1))
+    plan.startDay(day.adding(1), now: at(900, 1))
     #expect(plan.task(open)?.column == .brainDump)
     #expect(plan.task(done)?.day == day.key)
 }
 
 @Test func focusTimerRecordsTime() {
     var plan = Plan()
+    #expect(plan.preferences.focusMinutes == 60 && plan.preferences.breakMinutes == 15)
+    plan.preferences.focusMinutes = 25
+    plan.preferences.breakMinutes = 5
     let id = plan.quickAdd("Ship #product")!.id
     let start = at(900)
     plan.startFocus(task: id, now: start)
@@ -70,18 +73,56 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     #expect(plan.sessions.count == 2)
 }
 
-@Test func streakCountsActiveDaysAndSkipsDaysOff() {
+@Test func streakNeedsTheDeepWorkGoal() {
     var plan = Plan()
-    for offset in [-9, -8, -7, -6, -3, -1] {
-        plan.sessions.append(Session(start: at(900, offset), seconds: 1500))
+    plan.preferences.deepGoal = 120
+    let deep = plan.slots(on: day).filter { $0.block.kind == .deepWork }
+    #expect(plan.streak(today: day) == (0, 0))
+    plan.sessions = [Session(start: deep[0].startDate, seconds: 60)]
+    #expect(plan.streak(today: day).current == 0)
+    for back in 1...4 {
+        for slot in plan.slots(on: day.adding(-back)).filter({ $0.block.kind == .deepWork }) { plan.setStatus(.done, slot) }
     }
-    #expect(plan.streak(today: day) == (1, 4))
+    #expect(plan.streak(today: day) == (4, 4))
+    let past = plan.slots(on: day.adding(-2)).filter { $0.block.kind == .deepWork }
+    past.forEach { plan.setStatus(.missed, $0) }
+    #expect(plan.streak(today: day) == (1, 2))
     plan.setOff(true, on: day.adding(-2))
-    #expect(plan.streak(today: day).current == 2)
-    plan.sessions.append(Session(start: at(1500), seconds: 60))
     #expect(plan.streak(today: day).current == 3)
-    #expect(plan.stats()[day]?.seconds == 60)
-    #expect(Plan().streak(today: day) == (0, 0))
+}
+
+@Test func blockStatusComesFromTimerTasksAndCheckIn() {
+    var plan = Plan()
+    let slot = plan.slots(on: day).first { $0.block.kind == .deepWork }!, length = slot.end - slot.start
+    #expect(plan.status(slot) == nil)
+    #expect(plan.unanswered(now: slot.endDate).contains(slot))
+    #expect(!plan.unanswered(now: slot.endDate.addingTimeInterval(-60)).contains(slot))
+    plan.setStatus(.partly, slot)
+    #expect(plan.worked(slot) == length / 2)
+    #expect(plan.stat(on: day).deep == length / 2)
+    #expect(!plan.unanswered(now: slot.endDate).contains(slot))
+    plan.setStatus(nil, slot)
+    plan.sessions = [Session(start: slot.startDate, seconds: length * 60)]
+    #expect(plan.status(slot) == .done)
+    #expect(plan.stat(on: day).deep == length)
+    plan.sessions = [Session(start: slot.startDate.addingTimeInterval(-1800), seconds: 3600)]
+    #expect(plan.worked(slot) == 30)
+    plan.sessions = []
+    let id = plan.quickAdd("Ship", day: day, block: slot.block.id)!.id
+    #expect(plan.status(slot) == nil)
+    plan.setStage(.done, id, now: slot.startDate)
+    #expect(plan.status(slot) == .done)
+    #expect(plan.worked(slot) == length)
+}
+
+@Test func checkInsMergeFromTwoMacs() {
+    var one = Plan(), two = one
+    let deep = one.slots(on: day).filter { $0.block.kind == .deepWork }
+    let before = one
+    one.setStatus(.done, deep[0]); one.stampChanges(since: before, at: at(900))
+    two.setStatus(.missed, deep[1]); two.stampChanges(since: before, at: at(901))
+    let both = one.merged(with: two)
+    #expect(both.days[day.key]?.checks.count == 2)
 }
 
 @Test func firstVersionDataIsUpgraded() throws {
@@ -102,8 +143,8 @@ private func at(_ minute: Int, _ offset: Int = 0) -> Date { day.adding(offset).d
     #expect(plan.routine[1].detail == "Close, Read")
     #expect(plan.tasks(on: day, block: "a").map(\.title) == ["One", "Two"])
     #expect(plan.tasks.count == 2)
-    #expect(plan.note(on: day, "a") == "hi")
-    #expect(plan.preferences.volume == 0.5 && plan.preferences.focusMinutes == 25)
+    #expect(plan.log(on: day, "a").map(\.text) == ["hi"])
+    #expect(plan.preferences.volume == 0.5 && plan.preferences.focusMinutes == 60)
     let again = try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(plan))
     #expect(again == plan)
 }

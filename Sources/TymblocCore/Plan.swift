@@ -1,7 +1,8 @@
 import Foundation
 
 public enum Kind: String, Codable, CaseIterable, Sendable {
-    case deepWork, routine
+    case deepWork, shallowWork, routine
+    public var isWork: Bool { self != .routine }
 }
 
 public struct Block: Codable, Equatable, Identifiable, Sendable {
@@ -24,11 +25,50 @@ public struct Block: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct Extra: Codable, Equatable, Identifiable, Sendable {
+    public var block: Block
+    public var length: Int
+    public var day: String
+    public var rule: Repeat?
+    public var id: String { block.id }
+
+    public init(block: Block, length: Int, day: Day, rule: Repeat? = nil) {
+        self.block = block
+        self.length = length
+        self.day = day.key
+        self.rule = rule
+    }
+
+    public func matches(_ day: Day) -> Bool { rule?.matches(day) ?? (day.key == self.day) }
+}
+
 public struct DayRecord: Codable, Equatable, Sendable {
     public var blocks: [Block]?
-    public var notes: [String: String] = [:]
     public var off = false
+    public var logs: [String: [Entry]] = [:]
+    public var checks: [String: Check] = [:]
     public init() {}
+
+    private enum Keys: String, CodingKey { case blocks, off, logs, notes, checks }
+
+    public init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: Keys.self)
+        blocks = try box.decodeIfPresent([Block].self, forKey: .blocks)
+        off = try box.decodeIfPresent(Bool.self, forKey: .off) ?? false
+        logs = try box.decodeIfPresent([String: [Entry]].self, forKey: .logs) ?? [:]
+        checks = try box.decodeIfPresent([String: Check].self, forKey: .checks) ?? [:]
+        for (id, text) in try box.decodeIfPresent([String: String].self, forKey: .notes) ?? [:] {
+            logs[id, default: []] += Entry.notes(text)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: Keys.self)
+        try box.encodeIfPresent(blocks, forKey: .blocks)
+        if off { try box.encode(off, forKey: .off) }
+        if !logs.isEmpty { try box.encode(logs, forKey: .logs) }
+        if !checks.isEmpty { try box.encode(checks, forKey: .checks) }
+    }
 }
 
 public struct Preferences: Codable, Equatable, Sendable {
@@ -36,8 +76,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var speaks = true
     public var voice: String?
     public var volume = 1.0
-    public var focusMinutes = 25
-    public var breakMinutes = 5
+    public var focusMinutes = 60
+    public var breakMinutes = 15
+    public var deepGoal = 480
     public init() {}
 
     public init(from decoder: Decoder) throws {
@@ -48,6 +89,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         volume = try box.decodeIfPresent(Double.self, forKey: .volume) ?? volume
         focusMinutes = try box.decodeIfPresent(Int.self, forKey: .focusMinutes) ?? focusMinutes
         breakMinutes = try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? breakMinutes
+        deepGoal = try box.decodeIfPresent(Int.self, forKey: .deepGoal) ?? deepGoal
     }
 }
 
@@ -67,80 +109,51 @@ public struct Alert: Equatable, Sendable {
     public let date: Date
 }
 
+public enum Scope: Sendable {
+    case future, all
+}
+
 public struct Plan: Codable, Equatable, Sendable {
     public static let shortest = 15
     static let dayLength = 1440
 
     public var routine: [Block]
+    public var extras: [Extra] = []
     public var days: [String: DayRecord] = [:]
     public var preferences = Preferences()
     public var projects: [Project]
+    public var tags: [Tag] = []
     public var tasks: [Todo] = []
+    public var series: [Series] = []
     public var sessions: [Session] = []
     public var timer: FocusTimer?
-    public var savedAt: Date?
+    public var stamps: [String: Date] = [:]
 
-    public init(routine: [Block] = Plan.starterRoutine, projects: [Project] = Plan.starterProjects) {
+    public init(routine: [Block] = Plan.starterRoutine, extras: [Extra] = [], projects: [Project] = Plan.starterProjects) {
         self.routine = routine
+        self.extras = extras
         self.projects = projects
     }
 
-    private struct LegacyBlock: Decodable {
-        let id: String
-        let tasks: [String]?
-    }
-
-    private struct LegacyDay: Decodable {
-        let blocks: [LegacyBlock]?
-    }
-
-    public init(from decoder: Decoder) throws {
-        let box = try decoder.container(keyedBy: CodingKeys.self)
-        routine = try box.decode([Block].self, forKey: .routine)
-        guard !routine.isEmpty else {
-            throw DecodingError.dataCorruptedError(forKey: .routine, in: box, debugDescription: "The routine is empty.")
-        }
-        days = try box.decodeIfPresent([String: DayRecord].self, forKey: .days) ?? [:]
-        preferences = try box.decodeIfPresent(Preferences.self, forKey: .preferences) ?? Preferences()
-        projects = try box.decodeIfPresent([Project].self, forKey: .projects) ?? []
-        tasks = try box.decodeIfPresent([Todo].self, forKey: .tasks) ?? []
-        sessions = try box.decodeIfPresent([Session].self, forKey: .sessions) ?? []
-        timer = try box.decodeIfPresent(FocusTimer.self, forKey: .timer)
-        savedAt = try box.decodeIfPresent(Date.self, forKey: .savedAt)
-
-        let old = try box.decode([LegacyBlock].self, forKey: .routine)
-        for (i, block) in old.enumerated() {
-            guard let names = block.tasks else { continue }
-            if names.count == 1 {
-                routine[i].project = projectID(named: names[0])
-            } else if routine[i].detail.isEmpty {
-                routine[i].detail = names.joined(separator: ", ")
-            }
-        }
-        for (key, record) in try box.decodeIfPresent([String: LegacyDay].self, forKey: .days) ?? [:] {
-            for (i, block) in (record.blocks ?? []).enumerated() {
-                guard let names = block.tasks else { continue }
-                let usual = routine.first { $0.id == block.id }
-                days[key]?.blocks?[i].project = usual?.project
-                if names == old.first(where: { $0.id == block.id })?.tasks {
-                    days[key]?.blocks?[i].detail = usual?.detail ?? ""
-                } else {
-                    tasks += names.map { Todo(title: $0, project: usual?.project, day: key, block: block.id) }
-                }
-            }
-        }
+    public func base(on day: Day) -> [Block] {
+        extras.filter { $0.matches(day) }.reduce(routine) { Self.lay($1.block, length: $1.length, over: $0) }
     }
 
     public func blocks(on day: Day) -> [Block] {
-        days[day.key]?.blocks ?? routine
+        days[day.key]?.blocks ?? base(on: day)
     }
 
     public func isOff(_ day: Day) -> Bool {
         days[day.key]?.off ?? false
     }
 
-    public func note(on day: Day, _ id: String) -> String {
-        days[day.key]?.notes[id] ?? ""
+    public func log(on day: Day, _ id: String) -> [Entry] {
+        days[day.key]?.logs[id] ?? []
+    }
+
+    public mutating func setLog(_ entries: [Entry], on day: Day, _ id: String) {
+        days[day.key, default: DayRecord()].logs[id] = entries.isEmpty ? nil : entries
+        prune()
     }
 
     public mutating func setOff(_ off: Bool, on day: Day) {
@@ -148,17 +161,13 @@ public struct Plan: Codable, Equatable, Sendable {
         prune()
     }
 
-    public mutating func setNote(_ text: String, on day: Day, _ id: String) {
-        days[day.key, default: DayRecord()].notes[id] = text.isEmpty ? nil : text
-        prune()
+    public func slots(on day: Day) -> [Slot] {
+        Self.slots(blocks(on: day), day, end: dayEnd(day))
     }
 
-    public func slots(on day: Day) -> [Slot] {
-        let list = blocks(on: day)
-        let last = dayEnd(day)
-        return list.indices.map { i in
-            let end = i + 1 < list.count ? list[i + 1].start : max(last, list[i].start + 5)
-            return Slot(day: day, block: list[i], end: end)
+    private static func slots(_ list: [Block], _ day: Day, end last: Int) -> [Slot] {
+        list.indices.map { i in
+            Slot(day: day, block: list[i], end: i + 1 < list.count ? list[i + 1].start : max(last, list[i].start + 5))
         }
     }
 
@@ -241,52 +250,120 @@ public struct Plan: Codable, Equatable, Sendable {
         guard let slot = slot(on: day, id), slot.end - slot.start >= Self.shortest * 2 else { return nil }
         var list = blocks(on: day)
         let i = list.firstIndex { $0.id == id }!
-        let middle = (slot.start + slot.end) / 2 / 5 * 5
-        let new = Block(kind: slot.block.kind, title: "New block", start: middle)
+        let new = Block(kind: slot.block.kind, title: "New block", start: (slot.start + slot.end) / 2 / 5 * 5)
         list.insert(new, at: i + 1)
         write(list, on: day)
         return new.id
     }
 
-    public mutating func delete(on day: Day, _ id: String, everyDay: Bool, today: Day) {
-        func remove(_ list: inout [Block]) {
-            guard list.count > 1, let i = list.firstIndex(where: { $0.id == id }) else { return }
-            if i == 0 { list[1].start = list[0].start }
-            list.remove(at: i)
+    public func minute(_ minute: Int, in day: Day) -> Int {
+        let first = blocks(on: day)[0].start
+        return first + ((minute - first) % Self.dayLength + Self.dayLength) % Self.dayLength
+    }
+
+    public mutating func addBlock(_ block: Block, length: Int, on day: Day, rule: Repeat?, today: Day) {
+        var block = block
+        block.start = minute(block.start, in: day)
+        let length = max(Self.shortest, min(length, Self.dayLength - Self.shortest))
+        if let rule, rule.isDaily {
+            freeze(before: day, today: today)
+            routine = Self.lay(block, length: length, over: routine)
+        } else {
+            extras.append(Extra(block: block, length: length, day: day, rule: rule))
         }
-        var list = blocks(on: day)
-        remove(&list)
-        if everyDay { changeRoutine(today: today) { remove(&$0) } }
-        write(list, on: day)
+        for (key, record) in days {
+            guard let list = record.blocks, let other = Day(key: key), other >= min(day, today),
+                  !list.contains(where: { $0.id == block.id }) else { continue }
+            let applies = rule?.isDaily == true ? other >= day : extras.last!.matches(other)
+            if applies { days[key]?.blocks = Self.lay(block, length: length, over: list) }
+        }
         prune()
     }
 
-    public func isChanged(on day: Day, _ id: String) -> Bool {
-        guard let slot = slot(on: day, id) else { return false }
-        guard let i = routine.firstIndex(where: { $0.id == id }) else { return true }
-        let end = i + 1 < routine.count ? routine[i + 1].start : routine[0].start + Self.dayLength
-        return routine[i] != slot.block || end != slot.end
+    public func rule(for id: String, on day: Day) -> Repeat? {
+        if let extra = extras.first(where: { $0.id == id }) { return extra.rule }
+        return routine.contains { $0.id == id } ? Repeat(.day, from: day) : nil
     }
 
-    public mutating func useEveryDay(from day: Day, _ id: String, today: Day) {
+    public mutating func setRule(_ rule: Repeat?, on day: Day, _ id: String, today: Day) {
+        guard let slot = slot(on: day, id), routine.count > 1 || extras.contains(where: { $0.id == id }) else { return }
+        remove(id, from: day, .future, today: today)
+        addBlock(slot.block, length: slot.end - slot.start, on: day, rule: rule, today: today)
+    }
+
+    public mutating func delete(on day: Day, _ id: String, _ scope: Scope?, today: Day) {
+        guard blocks(on: day).count > 1 else { return }
+        guard let scope else {
+            if days[day.key]?.blocks == nil, extras.contains(where: { $0.id == id }) {
+                write(extras.filter { $0.matches(day) && $0.id != id }.reduce(routine) { Self.lay($1.block, length: $1.length, over: $0) }, on: day)
+            } else {
+                var list = blocks(on: day)
+                Self.take(id, out: &list)
+                write(list, on: day)
+            }
+            prune()
+            return
+        }
+        remove(id, from: day, scope, today: today)
+        prune()
+    }
+
+    private mutating func remove(_ id: String, from day: Day, _ scope: Scope, today: Day) {
+        if scope == .future { freeze(before: day, today: today) }
+        extras.removeAll { $0.id == id }
+        if routine.count > 1 { Self.take(id, out: &routine) }
+        for (key, record) in days where scope == .all || key >= day.key {
+            guard var list = record.blocks, list.count > 1 else { continue }
+            Self.take(id, out: &list)
+            days[key]?.blocks = list
+        }
+    }
+
+    public func isChanged(on day: Day, _ id: String) -> Bool {
+        guard days[day.key]?.blocks != nil || days[day.adding(1).key]?.blocks != nil, let slot = slot(on: day, id) else { return false }
+        let end = base(on: day.adding(1))[0].start + Self.dayLength
+        return Self.slots(base(on: day), day, end: end).first { $0.block.id == id } != slot
+    }
+
+    public mutating func apply(from day: Day, _ id: String, _ scope: Scope, today: Day) {
         guard let slot = slot(on: day, id) else { return }
-        changeRoutine(today: today) { list in
-            let i: Int
+        let usual = Self.slots(base(on: day), day, end: base(on: day.adding(1))[0].start + Self.dayLength).first { $0.block.id == id }
+        let startMoved = usual?.start != slot.start, endMoved = usual?.end != slot.end
+        if scope == .future { freeze(before: day, today: today) }
+
+        func change(_ list: inout [Block]) {
+            var i: Int
             if let found = list.firstIndex(where: { $0.id == id }) {
                 let start = list[found].start
                 list[found] = slot.block
                 list[found].start = start
                 i = found
             } else {
+                guard usual == nil else { return }
                 i = max(1, list.firstIndex { $0.start > slot.start } ?? list.count)
                 list.insert(slot.block, at: i)
             }
-            Self.shift(&list, i, to: slot.start, end: list[0].start + Self.dayLength)
+            if startMoved { Self.shift(&list, i, to: slot.start, end: list[0].start + Self.dayLength) }
+            guard endMoved else { return }
             if i + 1 < list.count {
                 Self.shift(&list, i + 1, to: slot.end, end: list[0].start + Self.dayLength)
             } else {
-                Self.shift(&list, 0, to: slot.end - Self.dayLength, end: slot.end)
+                i = 0
+                Self.shift(&list, i, to: slot.end - Self.dayLength, end: slot.end)
             }
+        }
+
+        if let i = extras.firstIndex(where: { $0.id == id }) {
+            extras[i].block = slot.block
+            extras[i].length = slot.end - slot.start
+        } else {
+            change(&routine)
+        }
+        for (key, record) in days where scope == .all || key >= day.key {
+            guard var list = record.blocks else { continue }
+            if extras.contains(where: { $0.id == id }), !list.contains(where: { $0.id == id }) { continue }
+            change(&list)
+            days[key]?.blocks = list
         }
         prune()
     }
@@ -298,21 +375,23 @@ public struct Plan: Codable, Equatable, Sendable {
 
     public mutating func prune() {
         for (key, record) in days {
-            if record.blocks == routine { days[key]?.blocks = nil }
+            if let blocks = record.blocks, let day = Day(key: key), blocks == base(on: day) { days[key]?.blocks = nil }
             if days[key] == DayRecord() { days[key] = nil }
         }
     }
 
-    private mutating func changeRoutine(today: Day, _ change: (inout [Block]) -> Void) {
-        for (key, record) in days where key < today.key && record.blocks == nil && !record.notes.isEmpty {
-            days[key]?.blocks = routine
+    private mutating func freeze(before day: Day, today: Day) {
+        var keys = Set(days.filter { $0.value.blocks == nil && !$0.value.logs.isEmpty }.keys)
+        keys.formUnion(tasks.compactMap(\.day))
+        var next = today
+        while next < day, today.days(to: next) < 400 {
+            keys.insert(next.key)
+            next = next.adding(1)
         }
-        for (key, record) in days where key >= today.key {
-            guard var list = record.blocks else { continue }
-            change(&list)
-            days[key]?.blocks = list
+        for key in keys where key < day.key {
+            guard let past = Day(key: key), days[key]?.blocks == nil else { continue }
+            days[key, default: DayRecord()].blocks = base(on: past)
         }
-        change(&routine)
     }
 
     private mutating func write(_ list: [Block], on day: Day) {
@@ -324,8 +403,7 @@ public struct Plan: Codable, Equatable, Sendable {
     }
 
     private func highestEnd(of day: Day) -> Int {
-        let next = slots(on: day.adding(1))[0]
-        return next.end + Self.dayLength - Self.shortest
+        slots(on: day.adding(1))[0].end + Self.dayLength - Self.shortest
     }
 
     private mutating func setEdge(_ i: Int, on day: Day, to minute: Int) {
@@ -340,6 +418,45 @@ public struct Plan: Codable, Equatable, Sendable {
         }
         Self.shift(&list, i, to: i == 0 ? max(minute, lowestStart(of: day)) : minute, end: dayEnd(day))
         write(list, on: day)
+    }
+
+    static func take(_ id: String, out list: inout [Block]) {
+        for part in [id + "~2", id] {
+            guard list.count > 1, let i = list.firstIndex(where: { $0.id == part }) else { continue }
+            if i == 0 { list[1].start = list[0].start }
+            list.remove(at: i)
+        }
+        for i in list.indices.dropLast().reversed() where list[i + 1].id == list[i].id + "~2" { list.remove(at: i + 1) }
+    }
+
+    static func lay(_ block: Block, length: Int, over list: [Block]) -> [Block] {
+        let dayStart = list[0].start, dayEnd = dayStart + dayLength
+        var start = max(dayStart, min(block.start, dayEnd - shortest))
+        var end = min(dayEnd, start + length)
+        let ends = list.indices.map { $0 + 1 < list.count ? list[$0 + 1].start : dayEnd }
+        for i in list.indices {
+            if list[i].start < start, start < ends[i], start - list[i].start < shortest { start = list[i].start }
+            if list[i].start < end, end < ends[i], ends[i] - end < shortest { end = ends[i] }
+        }
+        var new = block
+        new.start = start
+        var result: [Block] = []
+        var placed = false
+        for i in list.indices {
+            let old = list[i]
+            if old.start < start { result.append(old) }
+            if !placed, ends[i] > start {
+                result.append(new)
+                placed = true
+            }
+            if ends[i] > end {
+                var rest = old
+                if old.start < start { rest.id += "~2" }
+                rest.start = max(old.start, end)
+                result.append(rest)
+            }
+        }
+        return result
     }
 
     static func shift(_ list: inout [Block], _ i: Int, to minute: Int, end: Int) {
